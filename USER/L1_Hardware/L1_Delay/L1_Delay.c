@@ -49,53 +49,52 @@
 /* 初始化 HSE 72MHz (假設 PD0/PD1 外接 8MHz 晶振；若為 12MHz 請將 PLLMUL 改為 RCC_PLLMul_6) */
 ErrorStatus SystemClock_HSE_72MHz_Init(void)
 {
+	// 1. 重置 RCC 時脈設定為預設值並開啟外部 8MHz 晶振 (HSE)
 	RCC_DeInit();
-
-	/* 1. 開啟外部高速晶振 HSE (PD0/PD1 預設即為 OSC_IN/OSC_OUT，切勿啟用 PD01 Remap) */
 	RCC_HSEConfig(RCC_HSE_ON);
-	if (RCC_WaitForHSEStartUp() != SUCCESS)
+
+	// 2. 等待 HSE 就緒 (若外部晶振故障可在此做逾時切換回 HSI 的保護)
+	if (RCC_WaitForHSEStartUp() == SUCCESS)
 	{
-		return ERROR; // HSE 起振失敗 (檢查晶振與負載電容)
+		// 3. 72MHz 須設定 Flash 2 個等待週期與預取緩衝
+		FLASH_PrefetchBufferCmd(FLASH_PrefetchBuffer_Enable);
+		FLASH_SetLatency(FLASH_Latency_2);
+
+		// 4. 匯流排分頻：HCLK = 72MHz, PCLK1 = 36MHz (上限36MHz), PCLK2 = 72MHz
+		RCC_HCLKConfig(RCC_SYSCLK_Div1);
+		RCC_PCLK1Config(RCC_HCLK_Div2);
+		RCC_PCLK2Config(RCC_HCLK_Div1);
+
+		// 5. PLL 倍頻：HSE (8MHz) * 9 = 72MHz
+		RCC_PLLConfig(RCC_PLLSource_HSE_Div1, RCC_PLLMul_9);
+		RCC_PLLCmd(ENABLE);
+		while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET)
+			;
+
+		// 6. 切換系統時脈至 PLL，並更新 SystemCoreClock 供 FreeRTOS 使用
+		RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
+		while (RCC_GetSYSCLKSource() != 0x08)
+			;
+		SystemCoreClock = 72000000;
+	}
+	else
+	{
+		// (選用) 若 HSE 啟動失敗，可保留原本 HSI 64MHz 作為備援
 	}
 
-	/* 2. 開啟 Flash 預取緩衝並設定 2 Wait States (48MHz < SYSCLK <= 72MHz 必須設為 2 WS) */
-	FLASH_PrefetchBufferCmd(FLASH_PrefetchBuffer_Enable);
-	FLASH_SetLatency(FLASH_Latency_2);
-
-	/* 3. 設定匯流排分頻: HCLK=72MHz, PCLK2=72MHz, PCLK1=36MHz (APB1 上限 36MHz) */
-	RCC_HCLKConfig(RCC_SYSCLK_Div1);
-	RCC_PCLK2Config(RCC_HCLK_Div1);
-	RCC_PCLK1Config(RCC_HCLK_Div2);
-	RCC_ADCCLKConfig(RCC_PCLK2_Div6); // 12MHz (ADC 上限 14MHz)
-
-	/* 4. 設定 PLL: HSE 不分頻 (8MHz) * 9 = 72MHz */
-	RCC_PLLConfig(RCC_PLLSource_HSE_Div1, RCC_PLLMul_9);
-	RCC_PLLCmd(ENABLE);
-	while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET)
-		;
-
-	/* 5. 切換系統主時鐘至 PLL */
-	RCC_SYSCLKConfig(RCC_SYSCLKSource_PLLCLK);
-	while (RCC_GetSYSCLKSource() != 0x08)
-		;
-
-	SystemCoreClockUpdate();
-	return SUCCESS;
-}
-
-/* 配置 PA8 (MCO) 輸出 8MHz HSE 石英時脈給 OV7670 XCLK */
-void MCO_XCLK_Init(void)
-{
-	GPIO_InitTypeDef GPIO_InitStructure;
-
+	// 7. 開啟 AFIO 與關閉 JTAG（保留 PA13/14 SWD，釋放 PB3/PB4/PA15）
 	RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_AFIO, ENABLE);
+	GPIO_PinRemapConfig(GPIO_Remap_SWJ_JTAGDisable, ENABLE);
 
+	// 8. 設定 PA8 (MCO) 輸出時脈給 OV7670 XCLK
+	GPIO_InitTypeDef GPIO_InitStructure;
 	GPIO_InitStructure.GPIO_Pin = GPIO_Pin_8;
-	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP;
 	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP;
 	GPIO_Init(GPIOA, &GPIO_InitStructure);
 
-	RCC_MCOConfig(RCC_MCO_HSE); // 輸出 8MHz 方波 (石英晶振精度高於 HSI)
+	// 輸出 8MHz HSE 給 OV7670（PCLK 較慢，無 FIFO 軟體採樣最穩）
+	RCC_MCOConfig(RCC_MCO_HSE);
 }
 
 /* 裸機精準延時 (72MHz 下使用) */

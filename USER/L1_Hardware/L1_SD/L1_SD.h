@@ -39,9 +39,9 @@
  * Exported functions
  ****************************************************************************************************************/
 
-uint8_t SD_Init(void);
-uint8_t SPI2_ReadWriteByte(uint8_t txData);
+static uint8_t SPI1_ReadWriteByte(uint8_t tx);
 static uint8_t SD_SendCmd(uint8_t cmd, uint32_t arg, uint8_t crc);
+uint8_t SD_SPI1_Init(void);
 
 #endif /* L1_SD_H */
        /****************************************************************************************************************

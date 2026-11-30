@@ -20,15 +20,6 @@
  * Private define
  ****************************************************************************************************************/
 
-#define LCD_RST_LOW() (GPIOB->BRR = GPIO_Pin_8)
-#define LCD_RST_HIGH() (GPIOB->BSRR = GPIO_Pin_8)
-#define LCD_CS_LOW() (GPIOB->BRR = GPIO_Pin_9)
-#define LCD_CS_HIGH() (GPIOB->BSRR = GPIO_Pin_9)
-#define LCD_RS_CMD() (GPIOD->BRR = GPIO_Pin_2)
-#define LCD_RS_DATA() (GPIOD->BSRR = GPIO_Pin_2)
-#define LCD_WR_LOW() (GPIOC->BRR = GPIO_Pin_10)
-#define LCD_WR_HIGH() (GPIOC->BSRR = GPIO_Pin_10)
-
 /****************************************************************************************************************
  * Private macro
  ****************************************************************************************************************/
@@ -45,172 +36,207 @@
  * Private functions
  ****************************************************************************************************************/
 
-/*
-    Req & Design:
-        依據規劃腳位（D0~D7: PB0~PB7、RST: PB8、CS: PB9、RS: PD2、WR: PC10、RD: 3.3V）實作。
-        在 72 MHz 下單週期僅 13.89 ns，因此在 LCD_WriteBus8() 的 WR 低電位期間補上 __NOP() 以確保滿足 ILI9341 的寫入脈寬規範，
-        並透過 GPIOB->BSRR 僅操作低 8 位元，避免干擾 PB12~PB15 的 SPI2 SD 卡腳位。
-
-    Note:
-        ILI9341 的 0x3A（COLMOD）、0xB1（FRMCTR1，預設 70 Hz 對應 0x00, 0x1B）與 0x2C 連續記憶體寫入機制均遵循原廠資料手冊定義
-        ref: ILI9341_DS_V1.09_20110315.pdf
+/* Note:
+    放慢 8080 寫入脈寬並替換為不依賴 DWT/RTOS 的安全延時
+    暫時將 lcd_ili9341.c 的延時與匯流排寫入改為慢速版本
+    排除杜邦線寄生電容造成 WR 上升沿抓錯資料，以及 Sleep Out (0x11) 後等待不足的問題
 */
 
-void TFTLCD_Init(void)
+static __inline void LCD_WriteBus(uint8_t data)
+{
+    /* 使用 BSRR 原子操作，只改動 PB0~PB7，不干擾 PB8~PB15 */
+    GPIOB->BSRR = ((uint32_t)(~data & 0x00FF) << 16) | (data & 0x00FF);
+    LCD_WR_LOW();
+    for (volatile uint8_t d = 0; d < 10; d++)
+        ;
+    LCD_WR_HIGH(); // ILI9341 在 WRX 上升沿鎖存資料
+    for (volatile uint8_t d = 0; d < 10; d++)
+        ;
+}
+void LCD_WriteCmd(uint8_t cmd)
+{
+    LCD_RS_LOW();
+    LCD_CS_LOW();
+    LCD_WriteBus(cmd);
+    LCD_CS_HIGH();
+}
+
+void LCD_WriteData8(uint8_t data)
+{
+    LCD_RS_HIGH();
+    LCD_CS_LOW();
+    LCD_WriteBus(data);
+    LCD_CS_HIGH();
+}
+
+void LCD_WriteData16(uint16_t color)
+{
+    LCD_RS_HIGH();
+    LCD_CS_LOW();
+    LCD_WriteBus(color >> 8);
+    LCD_WriteBus(color & 0xFF);
+    LCD_CS_HIGH();
+}
+
+void LCD_SetWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
+{
+    LCD_WriteCmd(0x2A); // CASET
+    LCD_WriteData8(x0 >> 8);
+    LCD_WriteData8(x0 & 0xFF);
+    LCD_WriteData8(x1 >> 8);
+    LCD_WriteData8(x1 & 0xFF);
+
+    LCD_WriteCmd(0x2B); // PASET
+    LCD_WriteData8(y0 >> 8);
+    LCD_WriteData8(y0 & 0xFF);
+    LCD_WriteData8(y1 >> 8);
+    LCD_WriteData8(y1 & 0xFF);
+
+    LCD_WriteCmd(0x2C); // RAMWR
+}
+
+void LCD_FillRect(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint16_t color)
+{
+    uint32_t total = (uint32_t)(x1 - x0 + 1) * (y1 - y0 + 1);
+    uint8_t hi = color >> 8, lo = color & 0xFF;
+    LCD_SetWindow(x0, y0, x1, y1);
+    LCD_RS_HIGH();
+    LCD_CS_LOW();
+    for (uint32_t i = 0; i < total; i++)
+    {
+        LCD_WriteBus(hi);
+        LCD_WriteBus(lo);
+    }
+    LCD_CS_HIGH();
+}
+
+void ILI9341_8Bit_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
 
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB | RCC_APB2Periph_GPIOC |
-                               RCC_APB2Periph_GPIOD | RCC_APB2Periph_AFIO,
-                           ENABLE);
-
-    /* 關閉 JTAG 釋放 PB3/PB4 給 LCD_D3/D4，保留 SWD (PA13/PA14) 除錯 */
-    GPIO_PinRemapConfig(GPIO_Remap_SWJ_JTAGDisable, ENABLE);
-
-    /* PB0~PB7 (D0~D7), PB8 (RST), PB9 (CS) */
-    GPIO_InitStructure.GPIO_Pin = 0x03FF;
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
+    /* 1. 將 PC11 (LCD_RST) 設為推挽輸出 */
+    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10 | GPIO_Pin_11;
     GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_Init(GPIOB, &GPIO_InitStructure);
-
-    /* PC10 (LCD_WR) */
-    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_10;
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
     GPIO_Init(GPIOC, &GPIO_InitStructure);
 
-    /* PD2 (LCD_RS) */
-    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_2;
-    GPIO_Init(GPIOD, &GPIO_InitStructure);
+    /* 2. 在送出 0x01 Software Reset 之前，先做硬體復位 */
+    GPIO_SetBits(GPIOC, GPIO_Pin_11); // RST = 1
+    LCD_SafeDelayMs(10);
+    GPIO_ResetBits(GPIOC, GPIO_Pin_11); // RST = 0（低電位復位）
+    LCD_SafeDelayMs(20);
+    GPIO_SetBits(GPIOC, GPIO_Pin_11); // RST = 1（釋放復位）
+    LCD_SafeDelayMs(120);             // 等待內部電路穩定
+
+    /* 3. 關鍵：一定要開啟 AFIO 時鐘，才能 Remap 釋放 JTAG 腳位 */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB |
+                               RCC_APB2Periph_GPIOC | RCC_APB2Periph_AFIO,
+                           ENABLE);
+
+    /* 4. 關鍵：關閉 JTAG，釋放 PA15(RD)、PB3(DB3)、PB4(DB4)，保留 SWD 燒錄 */
+    GPIO_PinRemapConfig(GPIO_Remap_SWJ_JTAGDisable, ENABLE);
+
+    /* PB0~PB7 -> DB0~DB7 */
+    GPIO_InitStructure.GPIO_Pin = 0x00FF;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
+    GPIO_Init(GPIOB, &GPIO_InitStructure);
+
+    /* PC8, PC9, PC10 -> CS, RS, WR (請再次核對 .h 巨集與紫電A 腳位圖) */
+    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10;
+    GPIO_Init(GPIOC, &GPIO_InitStructure);
+
+    /* PA15 -> RD */
+    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_15;
+    GPIO_Init(GPIOA, &GPIO_InitStructure);
 
     LCD_CS_HIGH();
     LCD_WR_HIGH();
+    LCD_RD_HIGH(); // 8080 寫入期間 RDX 必須固定為高電位
 
-    /* 硬體重置 */
-    LCD_RST_HIGH();
-    Delay_ms(10);
-    LCD_RST_LOW();
-    Delay_ms(20);
-    LCD_RST_HIGH();
-    Delay_ms(120);
+    LCD_SafeDelayMs(120); // 等待硬體復位穩定
+    LCD_WriteCmd(0x01);   // Software Reset
+    LCD_SafeDelayMs(120);
 
-    LCD_CS_LOW();
-
-    LCD_WriteCmd(0x01); // Software Reset
-    Delay_ms(50);
-
-    /* 電源與驅動暫存器配置 */
+    /* 5. 補齊完整電源、電荷幫浦與 VCOM 初始化序列 */
     LCD_WriteCmd(0xCF);
-    LCD_WriteData(0x00);
-    LCD_WriteData(0xC1);
-    LCD_WriteData(0x30);
+    LCD_WriteData8(0x00);
+    LCD_WriteData8(0xC1);
+    LCD_WriteData8(0x30);
     LCD_WriteCmd(0xED);
-    LCD_WriteData(0x64);
-    LCD_WriteData(0x03);
-    LCD_WriteData(0x12);
-    LCD_WriteData(0x81);
+    LCD_WriteData8(0x64);
+    LCD_WriteData8(0x03);
+    LCD_WriteData8(0x12);
+    LCD_WriteData8(0x81);
     LCD_WriteCmd(0xE8);
-    LCD_WriteData(0x85);
-    LCD_WriteData(0x10);
-    LCD_WriteData(0x7A);
+    LCD_WriteData8(0x85);
+    LCD_WriteData8(0x10);
+    LCD_WriteData8(0x7A);
     LCD_WriteCmd(0xCB);
-    LCD_WriteData(0x39);
-    LCD_WriteData(0x2C);
-    LCD_WriteData(0x00);
-    LCD_WriteData(0x34);
-    LCD_WriteData(0x02);
+    LCD_WriteData8(0x39);
+    LCD_WriteData8(0x2C);
+    LCD_WriteData8(0x00);
+    LCD_WriteData8(0x34);
+    LCD_WriteData8(0x02);
     LCD_WriteCmd(0xF7);
-    LCD_WriteData(0x20);
+    LCD_WriteData8(0x20);
     LCD_WriteCmd(0xEA);
-    LCD_WriteData(0x00);
-    LCD_WriteData(0x00);
+    LCD_WriteData8(0x00);
+    LCD_WriteData8(0x00);
 
     LCD_WriteCmd(0xC0);
-    LCD_WriteData(0x1B);
+    LCD_WriteData8(0x1B); // Power Control 1 (VRH)
     LCD_WriteCmd(0xC1);
-    LCD_WriteData(0x01);
+    LCD_WriteData8(0x01); // Power Control 2 (SAP/BT)
     LCD_WriteCmd(0xC5);
-    LCD_WriteData(0x30);
-    LCD_WriteData(0x30);
+    LCD_WriteData8(0x30);
+    LCD_WriteData8(0x30); // VCOM Control 1
     LCD_WriteCmd(0xC7);
-    LCD_WriteData(0xB7);
+    LCD_WriteData8(0xB7); // VCOM Control 2
 
-    /* 0x28: 橫向 320x240 + BGR 模式 (若紅藍反色請改 0x20) */
     LCD_WriteCmd(0x36);
-    LCD_WriteData(0x28);
-
-    /* COLMOD: 16-bit RGB565，直接對應 OV7670 輸出格式 */
+    LCD_WriteData8(0x28); // MADCTL: 橫向 320x240 + BGR
     LCD_WriteCmd(0x3A);
-    LCD_WriteData(0x55);
+    LCD_WriteData8(0x55); // Pixel Format: 16-bit RGB565
 
     LCD_WriteCmd(0xB1);
-    LCD_WriteData(0x00);
-    LCD_WriteData(0x1B); // Frame Rate 70Hz (預設)
+    LCD_WriteData8(0x00);
+    LCD_WriteData8(0x1A); // Frame Rate
     LCD_WriteCmd(0xB6);
-    LCD_WriteData(0x0A);
-    LCD_WriteData(0xA2);
+    LCD_WriteData8(0x0A);
+    LCD_WriteData8(0xA2); // Display Function
 
     LCD_WriteCmd(0x11); // Sleep Out
-    Delay_ms(120);
+    LCD_SafeDelayMs(120);
+
     LCD_WriteCmd(0x29); // Display ON
-
-    LCD_CS_HIGH();
+    LCD_SafeDelayMs(20);
 }
 
-/* 原子操作寫入 PB0~PB7，不影響 PB8~PB15 (CS/RST/SPI2) */
-static inline void LCD_WriteBus8(uint8_t data)
+// TFT LCD 顯示測試：紅、綠、藍全螢幕切換 + 中央色塊驗證
+void ILI9341_Display_Test(void)
 {
-    GPIOB->BSRR = ((uint32_t)(~data & 0x00FF) << 16) | (data & 0x00FF);
-    LCD_WR_LOW();
-    __NOP(); // 72MHz 下確保 WR 低電位脈寬 >= 15ns
-    LCD_WR_HIGH();
+    printf("TFT LCD Display Test Start...\r\n");
+    LCD_FillRect(0, 0, 319, 239, 0xF800); // 紅
+    LCD_SafeDelayMs(300);
+    LCD_FillRect(0, 0, 319, 239, 0x07E0); // 綠
+    LCD_SafeDelayMs(300);
+    LCD_FillRect(0, 0, 319, 239, 0x001F); // 藍
+    LCD_SafeDelayMs(300);
+    LCD_FillRect(0, 0, 319, 239, 0x0000);   // 黑底
+    LCD_FillRect(60, 40, 259, 199, 0xFFE0); // 中央黃色測試框
+    LCD_SafeDelayMs(500);
+    printf("TFT LCD Display Test Done.\r\n");
 }
 
-void LCD_WriteCmd(uint8_t cmd)
+/* 簡易忙等延時，避免 DWT 未啟用或排程器未啟動導致延時為 0 */
+static void LCD_SafeDelayMs(uint32_t ms)
 {
-    LCD_RS_CMD();
-    LCD_WriteBus8(cmd);
-}
-
-void LCD_WriteData(uint8_t data)
-{
-    LCD_RS_DATA();
-    LCD_WriteBus8(data);
-}
-
-/* 設定 320x240 繪圖視窗並維持 CS Low + DATA 模式等待像素直傳 */
-void LCD_SetWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
-{
-    LCD_CS_LOW();
-
-    LCD_WriteCmd(0x2A); // Column Address Set (CASET)
-    LCD_WriteData(x0 >> 8);
-    LCD_WriteData(x0 & 0xFF);
-    LCD_WriteData(x1 >> 8);
-    LCD_WriteData(x1 & 0xFF);
-
-    LCD_WriteCmd(0x2B); // Page Address Set (PASET)
-    LCD_WriteData(y0 >> 8);
-    LCD_WriteData(y0 & 0xFF);
-    LCD_WriteData(y1 >> 8);
-    LCD_WriteData(y1 & 0xFF);
-
-    LCD_WriteCmd(0x2C); // Memory Write (RAMWR)
-    LCD_RS_DATA();
-}
-
-/* Fill color at Monitor For Test */
-void LCD_FillColor(uint16_t color)
-{
-    uint32_t total = 320UL * 240UL;
-    uint8_t hi = (uint8_t)(color >> 8);
-    uint8_t lo = (uint8_t)(color & 0xFF);
-
-    LCD_SetWindow(0, 0, 319, 239);
-    while (total--)
+    while (ms--)
     {
-        LCD_WriteData(hi);
-        LCD_WriteData(lo);
+        for (volatile uint32_t i = 0; i < 8000; i++)
+            ;
     }
-    LCD_CS_HIGH();
 }
 
 /****************************************************************************************************************

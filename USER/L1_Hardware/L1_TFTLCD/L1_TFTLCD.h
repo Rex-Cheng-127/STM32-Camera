@@ -32,6 +32,16 @@
  * Exported macro
  ****************************************************************************************************************/
 
+// Note: 控制腳位對應紫電A TFT 接孔 (CS=PC8, RS=PC9, WR=PC10, RD=PA15, DB0~7=PB0~7)，0x3A 設定為 0x55 (16-bit RGB565)，0x36 設定掃描方向與 BGR 順序。
+
+#define LCD_CS_LOW() GPIOC->BRR = GPIO_Pin_8
+#define LCD_CS_HIGH() GPIOC->BSRR = GPIO_Pin_8
+#define LCD_RS_LOW() GPIOC->BRR = GPIO_Pin_9
+#define LCD_RS_HIGH() GPIOC->BSRR = GPIO_Pin_9
+#define LCD_WR_LOW() GPIOC->BRR = GPIO_Pin_10
+#define LCD_WR_HIGH() GPIOC->BSRR = GPIO_Pin_10
+#define LCD_RD_HIGH() GPIOA->BSRR = GPIO_Pin_15
+
 /****************************************************************************************************************
  * Exported Variables
  ****************************************************************************************************************/
@@ -39,12 +49,15 @@
 /****************************************************************************************************************
  * Exported functions
  ****************************************************************************************************************/
-void TFTLCD_Init(void);
-static inline void LCD_WriteBus8(uint8_t data);
+static __inline void LCD_WriteBus(uint8_t data);
 void LCD_WriteCmd(uint8_t cmd);
-void LCD_WriteData(uint8_t data);
+void LCD_WriteData8(uint8_t data);
+void LCD_WriteData16(uint16_t color);
 void LCD_SetWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1);
-void LCD_FillColor(uint16_t color);
+void LCD_FillRect(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint16_t color);
+void ILI9341_8Bit_Init(void);
+void ILI9341_Display_Test(void);
+static void LCD_SafeDelayMs(uint32_t ms);
 
 #endif /* L1_TFTLCD_H */
        /****************************************************************************************************************
