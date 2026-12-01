@@ -114,72 +114,71 @@ void ILI9341_8Bit_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
 
-    /* 1. 將 PC11 (LCD_RST) 設為推挽輸出 */
-    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10 | GPIO_Pin_11;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
-    GPIO_Init(GPIOC, &GPIO_InitStructure);
-
-    /* 2. 在送出 0x01 Software Reset 之前，先做硬體復位 */
-    GPIO_SetBits(GPIOC, GPIO_Pin_11); // RST = 1
-    LCD_SafeDelayMs(10);
-    GPIO_ResetBits(GPIOC, GPIO_Pin_11); // RST = 0（低電位復位）
-    LCD_SafeDelayMs(20);
-    GPIO_SetBits(GPIOC, GPIO_Pin_11); // RST = 1（釋放復位）
-    LCD_SafeDelayMs(120);             // 等待內部電路穩定
-
-    /* 3. 關鍵：一定要開啟 AFIO 時鐘，才能 Remap 釋放 JTAG 腳位 */
+    /* 1. 最優先：先開啟所有用到的 GPIO 與 AFIO 時鐘，設定才有效 */
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB |
-                               RCC_APB2Periph_GPIOC | RCC_APB2Periph_AFIO,
+                           RCC_APB2Periph_GPIOC | RCC_APB2Periph_AFIO,
                            ENABLE);
 
-    /* 4. 關鍵：關閉 JTAG，釋放 PA15(RD)、PB3(DB3)、PB4(DB4)，保留 SWD 燒錄 */
+    /* 2. 關閉 JTAG，釋放 PA15(RD)、PB3(DB3)、PB4(DB4)，保留 SWD 除錯 */
     GPIO_PinRemapConfig(GPIO_Remap_SWJ_JTAGDisable, ENABLE);
 
-    /* PB0~PB7 -> DB0~DB7 */
-    GPIO_InitStructure.GPIO_Pin = 0x00FF;
+    /* 3. PB0~PB7 -> DB0~DB7，PB8 -> LCD_RST (合併為 0x01FF 一次初始化) */
+    GPIO_InitStructure.GPIO_Pin   = 0x01FF;
     GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
     GPIO_Init(GPIOB, &GPIO_InitStructure);
 
-    /* PC8, PC9, PC10 -> CS, RS, WR (請再次核對 .h 巨集與紫電A 腳位圖) */
+    /* 4. PC8, PC9, PC10 -> CS, RS, WR (移除 PC11，保留給 OV7670 SIOD) */
     GPIO_InitStructure.GPIO_Pin = GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10;
     GPIO_Init(GPIOC, &GPIO_InitStructure);
 
-    /* PA15 -> RD */
+    /* 5. PA15 -> RD */
     GPIO_InitStructure.GPIO_Pin = GPIO_Pin_15;
     GPIO_Init(GPIOA, &GPIO_InitStructure);
 
+    /* 6. 先設定各控制腳預設閒置電位，避免復位期間誤觸發寫入 */
     LCD_CS_HIGH();
     LCD_WR_HIGH();
-    LCD_RD_HIGH(); // 8080 寫入期間 RDX 必須固定為高電位
+    LCD_RD_HIGH();  // 8080 寫入期間 RDX 必須固定為高電位
+    LCD_RST_HIGH();
 
-    LCD_SafeDelayMs(120); // 等待硬體復位穩定
-    LCD_WriteCmd(0x01);   // Software Reset
+    /* 7. 執行 PB8 硬體復位脈衝 (RESX 為低電位有效) */
+    LCD_SafeDelayMs(10);
+    LCD_RST_LOW();      // RST = 0（低電位復位）
+    LCD_SafeDelayMs(20);
+    LCD_RST_HIGH();     // RST = 1（釋放復位）
+    LCD_SafeDelayMs(120); // 等待內部電路與 NV 記憶體載入穩定
+
+    /* 8. 軟體復位與電源、VCOM 初始化序列 */
+    LCD_WriteCmd(0x01); // Software Reset
     LCD_SafeDelayMs(120);
 
-    /* 5. 補齊完整電源、電荷幫浦與 VCOM 初始化序列 */
     LCD_WriteCmd(0xCF);
     LCD_WriteData8(0x00);
     LCD_WriteData8(0xC1);
     LCD_WriteData8(0x30);
+
     LCD_WriteCmd(0xED);
     LCD_WriteData8(0x64);
     LCD_WriteData8(0x03);
     LCD_WriteData8(0x12);
     LCD_WriteData8(0x81);
+
     LCD_WriteCmd(0xE8);
     LCD_WriteData8(0x85);
     LCD_WriteData8(0x10);
     LCD_WriteData8(0x7A);
+
     LCD_WriteCmd(0xCB);
     LCD_WriteData8(0x39);
     LCD_WriteData8(0x2C);
     LCD_WriteData8(0x00);
     LCD_WriteData8(0x34);
     LCD_WriteData8(0x02);
+
     LCD_WriteCmd(0xF7);
     LCD_WriteData8(0x20);
+
     LCD_WriteCmd(0xEA);
     LCD_WriteData8(0x00);
     LCD_WriteData8(0x00);
@@ -238,6 +237,86 @@ static void LCD_SafeDelayMs(uint32_t ms)
             ;
     }
 }
+
+
+
+#if 1 // for debug test
+
+/* 切換 PB0~PB7 為上拉輸入（若實體斷路會穩定讀到 0xFF，方便判斷） */
+static void LCD_DataBus_Input(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    GPIO_InitStructure.GPIO_Pin  = 0x00FF;
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_Init(GPIOB, &GPIO_InitStructure);
+}
+
+/* 切回 PB0~PB7 為推挽輸出 */
+static void LCD_DataBus_Output(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    GPIO_InitStructure.GPIO_Pin   = 0x00FF;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
+    GPIO_Init(GPIOB, &GPIO_InitStructure);
+}
+
+/* 透過 RD 脈衝讀取 1 Byte（在 RD 低電位期間取樣） */
+static uint8_t LCD_ReadBus8(void)
+{
+    uint8_t val;
+    LCD_RD_LOW();
+    for (volatile uint16_t d = 0; d < 50; d++);
+    val = (uint8_t)(GPIOB->IDR & 0x00FF);
+    LCD_RD_HIGH();
+    for (volatile uint16_t d = 0; d < 50; d++);
+    return val;
+}
+
+/* 讀取 MIPI 架構暫存器（如 0xD3 讀 ID4、0x09 讀顯示狀態） */
+void LCD_ReadCmdBytes(uint8_t cmd, uint8_t *buf, uint8_t len)
+{
+    LCD_RD_HIGH();
+    LCD_WR_HIGH();
+    LCD_CS_LOW();
+
+    LCD_RS_LOW();
+    LCD_WriteBus(cmd);
+
+    LCD_DataBus_Input();
+    LCD_RS_HIGH();
+    for (uint8_t i = 0; i < len; i++) {
+        buf[i] = LCD_ReadBus8();
+    }
+
+    LCD_CS_HIGH();
+    LCD_DataBus_Output();
+}
+
+/* 讀取舊款 16-bit 暫存器架構 ID（如 ILI9325 / ILI9328 / R61505 的 Reg 0x00） */
+uint16_t LCD_ReadID_Reg00(void)
+{
+    uint8_t hi, lo;
+    LCD_RD_HIGH();
+    LCD_WR_HIGH();
+    LCD_CS_LOW();
+
+    LCD_RS_LOW();
+    LCD_WriteBus(0x00);
+    LCD_WriteBus(0x00);
+
+    LCD_DataBus_Input();
+    LCD_RS_HIGH();
+    hi = LCD_ReadBus8();
+    lo = LCD_ReadBus8();
+
+    LCD_CS_HIGH();
+    LCD_DataBus_Output();
+    return ((uint16_t)hi << 8) | lo;
+}
+
+
+#endif
 
 /****************************************************************************************************************
  * End of file

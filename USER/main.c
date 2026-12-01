@@ -94,10 +94,49 @@ int main(void)
   // 2. 各週邊模組 Init
   Button_S3_Init();
   ILI9341_8Bit_Init();
+  
+  
+#if 0 //TFT Debug Test
+/*
+跑至 __NOP() 斷點後觀察 Watch 視窗中的 d3_hex、id_d3[0..3]、status_09[0..4] 與 id_00。
+若 d3_hex 停在 0xAAAAAAAA 或 0x00000000，
+代表 LCD_ReadCmdBytes() 內部沒有呼叫 LCD_DataBus_Input() 或迴圈條件寫錯，
+請檢查並修正後再往下測。
 
+*/
+
+  volatile uint8_t  id_d3[4]     = {0xAA, 0xAA, 0xAA, 0xAA};
+  volatile uint8_t  status_09[5] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
+  volatile uint16_t id_00        = 0xAAAA;
+  volatile uint32_t d3_hex       = 0; // 直接在 Watch 看單一 32-bit 變數，免展開陣列
+  /*如果以上數值都維持原本的數值(0xAA), 代表Read Command沒通 */
+
+  LCD_ReadCmdBytes(0xD3, (uint8_t *)id_d3, 4); // Read chip name
+  LCD_ReadCmdBytes(0x09, (uint8_t *)status_09, 5); //Read init status
+  id_00  = LCD_ReadID_Reg00();
+  d3_hex = ((uint32_t)id_d3[0] << 24) | ((uint32_t)id_d3[1] << 16) |
+          ((uint32_t)id_d3[2] << 8)  | id_d3[3];
+
+/*
+ Note: test result and explaination
+ d3_hex = {0x00, 0x00, 0x93, 0x41}： 
+扣除第 1 碼 Dummy Byte，後三碼正是 00 93 41，確認為正品 ILI9341 且 8080 8-bit 讀寫匯流排完全暢通。
+
+status09 = {0x41, 0x94, 0x53, 0x04, 0x00}： 
+後四碼完整反映初始化皆已生效——0x94 代表 Booster 升壓已開啟且 MADCTL 為橫向 BGR（0x28）；
+0x53 代表已切為 16-bit RGB565 與 Sleep OUT；0x04 代表 Display 已開啟（Display ON)
+
+id00 = 0x00： 屬正常現象，ILI9341 不使用 0x00（NOP）作為晶片 ID 暫存器。
+
+Ref: ILI9341_DS_V1.09_20110315.pdf
+
+*/
+
+  __NOP(); // 斷點設在這行
+#endif
   // 3. TFT LCD 顯示測試 (紅/綠/藍/黃色塊確認 8080 介面正常)
   ILI9341_Display_Test();
-
+ 
 #if 0 // Disable because compile fail and wait for fix
   // 4. SD 卡與 FatFs 掛載
   if (SD_SPI1_Init() == 0 && f_mount(&fs, "0:", 1) == FR_OK)
