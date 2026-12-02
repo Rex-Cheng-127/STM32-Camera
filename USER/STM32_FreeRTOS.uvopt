@@ -169,34 +169,18 @@
         <Bp>
           <Number>0</Number>
           <Type>0</Type>
-          <LineNumber>220</LineNumber>
+          <LineNumber>158</LineNumber>
           <EnabledFlag>1</EnabledFlag>
-          <Address>134222672</Address>
+          <Address>134226746</Address>
           <ByteObject>0</ByteObject>
           <HtxType>0</HtxType>
           <ManyObjects>0</ManyObjects>
           <SizeOfObject>0</SizeOfObject>
           <BreakByAccess>0</BreakByAccess>
           <BreakIfRCount>1</BreakIfRCount>
-          <Filename>.\L1_Hardware\L1_TFTLCD\L1_TFTLCD.c</Filename>
+          <Filename>.\main.c</Filename>
           <ExecCommand></ExecCommand>
-          <Expression>\\STM32_FreeRTOS\L1_Hardware/L1_TFTLCD/L1_TFTLCD.c\220</Expression>
-        </Bp>
-        <Bp>
-          <Number>1</Number>
-          <Type>0</Type>
-          <LineNumber>227</LineNumber>
-          <EnabledFlag>1</EnabledFlag>
-          <Address>134222770</Address>
-          <ByteObject>0</ByteObject>
-          <HtxType>0</HtxType>
-          <ManyObjects>0</ManyObjects>
-          <SizeOfObject>0</SizeOfObject>
-          <BreakByAccess>0</BreakByAccess>
-          <BreakIfRCount>1</BreakIfRCount>
-          <Filename>.\L1_Hardware\L1_TFTLCD\L1_TFTLCD.c</Filename>
-          <ExecCommand></ExecCommand>
-          <Expression>\\STM32_FreeRTOS\L1_Hardware/L1_TFTLCD/L1_TFTLCD.c\227</Expression>
+          <Expression>\\STM32_Camera\main.c\158</Expression>
         </Bp>
       </Breakpoint>
       <WatchWindow1>
@@ -224,6 +208,11 @@
           <count>4</count>
           <WinNumber>1</WinNumber>
           <ItemText>status_09</ItemText>
+        </Ww>
+        <Ww>
+          <count>5</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>pxCurrentTCB</ItemText>
         </Ww>
       </WatchWindow1>
       <Tracepoint>

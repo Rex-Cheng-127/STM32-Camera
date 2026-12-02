@@ -35,7 +35,70 @@
 /****************************************************************************************************************
  * Private functions
  ****************************************************************************************************************/
+/* 擷取一張 QVGA (320x240) 影格並即時直傳至 ILI9341 */
+void OV7670_StreamFrameToILI9341(void)
+{
+    /* 1. 等待 EXTI2 捕獲 VSYNC 下降沿 (代表即將輸出第 1 列有效像素) */
+    g_ov7670_vsync_flag = 0;
+    EXTI_ClearITPendingBit(EXTI_Line2);
+    EXTI->IMR |= EXTI_Line2; // 確保 EXTI2 中斷開啟
 
+    uint32_t vsync_timeout = 500000;
+    while (g_ov7670_vsync_flag == 0) {
+        if (--vsync_timeout == 0) return; // 逾時保護，避免鏡頭斷線卡死
+    }
+
+    /* 2. 暫時遮蔽 EXTI2，避免擷取期間重複進入中斷 */
+    EXTI->IMR &= ~EXTI_Line2;
+
+    /* 3. 設定 ILI9341 橫向全螢幕視窗 (320x240) 並進入 GRAM 連續寫入模式 */
+    LCD_SetWindow(0, 0, 319, 239);
+
+    /* 4. 逐列讀取並直傳：共 240 列，每列 320 像素 = 640 Bytes (RGB565) */
+    for (uint16_t row = 0; row < 240; row++) {
+        /* 等待 HREF (PA1) 變高，代表該列像素開始輸出 */
+        uint32_t href_timeout = 120000;
+        while ((GPIOA->IDR & GPIO_Pin_1) == 0) {
+            if (--href_timeout == 0) goto stream_abort;
+        }
+
+        /* 單列採樣期間關閉全域中斷，防止被 SysTick 或其他 ISR 打斷導致畫面錯位 */
+        /* (若於 FreeRTOS 任務中使用，請替換為 taskENTER_CRITICAL()) */
+        __disable_irq();
+
+        for (uint16_t byteIdx = 0; byteIdx < 640; byteIdx++) {
+            /* 等待 PCLK (PA0) 上升沿 */
+            while ((GPIOA->IDR & GPIO_Pin_0) == 0);
+
+            /* 讀取 OV7670 D0~D7 (PC0~PC7) 並原子寫入 ILI9341 D0~D7 (PB0~PB7) */
+            uint8_t pixelByte = (uint8_t)(GPIOC->IDR & 0x00FF);
+            GPIOB->BSRR = ((uint32_t)(~pixelByte & 0x00FF) << 16) | pixelByte;
+
+            /* 產生 ILI9341 WR 寫入脈衝 */
+            ILI9341_WR_LOW();
+            __NOP();
+            ILI9341_WR_HIGH();
+
+            /* 等待 PCLK 回到低電位，準備接收下一個 Byte */
+            while ((GPIOA->IDR & GPIO_Pin_0) != 0);
+        }
+
+        /* 單列完成立即恢復中斷，水平空白期間可讓系統處理其他事件 */
+        /* (若於 FreeRTOS 任務中使用，請替換為 taskEXIT_CRITICAL()) */
+        __enable_irq();
+
+        /* 等待 HREF 回到低電位 (確認該列結束) */
+        href_timeout = 120000;
+        while ((GPIOA->IDR & GPIO_Pin_1) != 0) {
+            if (--href_timeout == 0) break;
+        }
+    }
+
+stream_abort:
+    ILI9341_CS_HIGH();
+    EXTI_ClearITPendingBit(EXTI_Line2);
+    EXTI->IMR |= EXTI_Line2;
+}
 /****************************************************************************************************************
  * End of file
  ****************************************************************************************************************/

@@ -51,6 +51,8 @@
 #define configUSE_TRACE_FACILITY 0
 #define configUSE_16_BIT_TICKS 0
 #define configIDLE_SHOULD_YIELD 1
+/* 在 FreeRTOSConfig.h 開啟 Method 2 堆疊溢位檢查，並於 main.c 實作 Hook */
+#define configCHECK_FOR_STACK_OVERFLOW    2
 
 /* Set the following definitions to 1 to include the API function, or zero
 to exclude the API function. */

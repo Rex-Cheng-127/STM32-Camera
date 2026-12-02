@@ -35,19 +35,16 @@
 /****************************************************************************************************************
  * Exported Variables
  ****************************************************************************************************************/
+extern volatile uint8_t g_ov7670_vsync_flag;
 
 /****************************************************************************************************************
  * Exported functions
  ****************************************************************************************************************/
 
-static void SCCB_Delay(void);
-static void SCCB_Start(void);
-static void SCCB_Stop(void);
-static uint8_t SCCB_WriteByte(uint8_t dat);
-static uint8_t SCCB_ReadByte(void);
+void    OV7670_MCO_Init(void);
 uint8_t OV7670_WriteReg(uint8_t reg, uint8_t val);
 uint8_t OV7670_ReadReg(uint8_t reg);
-uint8_t OV7670_NoFIFO_Init(void);
+uint8_t OV7670_Init(void);
 
 #endif /* L1_CMOS_H */
        /****************************************************************************************************************

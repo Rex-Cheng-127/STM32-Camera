@@ -35,6 +35,7 @@
 #include "L1_TFTLCD.h"
 #include "L1_SD.h"
 #include "L2_PushBottom.h"
+#include "L2_CameraStream.h"
 
 /****************************************************************************************************************
  * Private typedef
@@ -150,20 +151,23 @@ Ref: ILI9341_DS_V1.09_20110315.pdf
 #endif
 
   // 5. OV7670 相機 Init
-  if (OV7670_NoFIFO_Init() == 0)
-  {
-    printf("OV7670 Init OK!\r\n");
+  uint8_t cam_ret = OV7670_Init();
+  uint8_t pid     = OV7670_ReadReg(0x0A); // 正常應為 0x76
+  uint8_t ver     = OV7670_ReadReg(0x0B); // 正常 應為 0x73
+
+  if (cam_ret == 0) {
+      printf("OV7670 Init OK!\r\n");
+  } else {
+      printf("OV7670 Error! ret=%d, PID=0x%02X, VER=0x%02X\r\n", cam_ret, pid, ver);
   }
-  else
-  {
-    printf("OV7670 Not Found!\r\n");
-  }
+    
 
 #if 0 // Disable because compile fail and wait for fix
   // 6. 建立 FreeRTOS 訊號量與任務並啟動排程
   xCaptureSem = xSemaphoreCreateBinary();
   xTaskCreate(vButtonTask, "BtnS3", 128, NULL, 2, NULL);
 #endif
+
   xTaskCreate(vCameraStreamTask, "CamStr", 512, NULL, 1, NULL);
 
   vTaskStartScheduler();
@@ -171,130 +175,30 @@ Ref: ILI9341_DS_V1.09_20110315.pdf
     ;
 }
 
-// 讀取單一像素列 (320 pixels = 640 bytes)，採樣期間暫停排程避免 PCLK 漏拍
-static void OV7670_ReadLine(uint8_t *buf)
-{
-  while ((GPIOA->IDR & GPIO_Pin_1) == 0)
-    ; // 等待 HREF = High
-  for (int i = 0; i < 640; i++)
-  {
-    while ((GPIOA->IDR & GPIO_Pin_0) == 0)
-      ; // PCLK Rising
-    buf[i] = (uint8_t)(GPIOC->IDR & 0xFF);
-    while ((GPIOA->IDR & GPIO_Pin_0) != 0)
-      ; // PCLK Falling
-  }
-  while ((GPIOA->IDR & GPIO_Pin_1) != 0)
-    ; // 等待 HREF = Low
-}
 
-#if 0 // Disable because compile fail and wait for fix
-// 任務 1：掃描紫電A S3 按鍵 (PD2) 觸發拍照
-void vButtonTask(void *pvParameters)
-{
-  for (;;)
-  {
-    if ((GPIOD->IDR & GPIO_Pin_2) == 0)
-    {                                // S3 按下
-      vTaskDelay(pdMS_TO_TICKS(20)); // 消抖
-      if ((GPIOD->IDR & GPIO_Pin_2) == 0)
-      {
-        printf("S3 Pressed! Trigger SD Capture...\r\n");
-        xSemaphoreGive(xCaptureSem);
-        while ((GPIOD->IDR & GPIO_Pin_2) == 0)
-        {
-          vTaskDelay(pdMS_TO_TICKS(20)); // 等待放開
-        }
-      }
-    }
-    vTaskDelay(pdMS_TO_TICKS(20));
-  }
-}
-
-// 儲存一影格至 SD 卡 (RGB565 RAW / 亦可自行加上 66-byte BMP 檔頭)
-static void Save_Frame_To_SD(uint16_t imgIndex)
-{
-  FIL file;
-  char filename;
-  UINT bw;
-  sprintf(filename, "0:/IMG_%03d.raw", imgIndex);
-
-  if (f_open(&file, filename, FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
-  {
-    // 等待 VSYNC (PB12) 新的一影格開始
-    while ((GPIOB->IDR & GPIO_Pin_12) == 0)
-      ;
-    while ((GPIOB->IDR & GPIO_Pin_12) != 0)
-      ;
-
-    for (int y = 0; y < 240; y++)
-    {
-      taskENTER_CRITICAL();
-      OV7670_ReadLine(lineBuf);
-      taskEXIT_CRITICAL();
-      f_write(&file, lineBuf, 640, &bw);
-    }
-    f_close(&file);
-    printf("Saved %s to SD Card!\r\n", filename);
-  }
-  else
-  {
-    printf("SD Open File Failed!\r\n");
-  }
-}
-#endif
 
 // 任務 2：FreeRTOS 相機即時預覽串流 + 接收觸發存檔
 void vCameraStreamTask(void *pvParameters)
 {
+  (void)pvParameters;
   uint16_t imgIndex = 1;
+  (void)imgIndex; // 預留給後續拍照存檔，避免編譯器 Unused 警告
 
-  for (;;)
-  {
+  for (;;) {
+      OV7670_StreamFrameToILI9341();
 
-#if 0 // Disable because compile fail and wait for fix
-    // 1. 檢查是否收到 S3 按鍵拍照觸發
-    if (xSemaphoreTake(xCaptureSem, 0) == pdTRUE)
-    {
-      Save_Frame_To_SD(imgIndex++);
-    }
-#endif
-    // 2. 即時串流顯示至 ILI9341
-    LCD_SetWindow(0, 0, 319, 239);
-    LCD_RS_HIGH();
-    LCD_CS_LOW();
-
-    // 等待 VSYNC (PB12)
-    while ((GPIOB->IDR & GPIO_Pin_12) == 0)
-      ;
-    while ((GPIOB->IDR & GPIO_Pin_12) != 0)
-      ;
-
-    for (int y = 0; y < 240; y++)
-    {
-      taskENTER_CRITICAL(); // 確保單列 PCLK 採樣不被 SysTick 打斷
-      while ((GPIOA->IDR & GPIO_Pin_1) == 0)
-        ; // 等待 HREF
-      for (int i = 0; i < 640; i++)
-      {
-        while ((GPIOA->IDR & GPIO_Pin_0) == 0)
-          ;
-        uint8_t b = (uint8_t)(GPIOC->IDR & 0xFF);
-        while ((GPIOA->IDR & GPIO_Pin_0) != 0)
-          ;
-
-        GPIOB->ODR = (GPIOB->ODR & 0xFF00) | b;
-        LCD_WR_LOW();
-        LCD_WR_HIGH();
-      }
-      while ((GPIOA->IDR & GPIO_Pin_1) != 0)
-        ;
-      taskEXIT_CRITICAL();
-    }
-    LCD_CS_HIGH();
-
-    vTaskDelay(pdMS_TO_TICKS(5)); // 讓出 CPU 給 vButtonTask 掃描按鍵
+      /* 讓出至少 5ms 給低優先權任務 (如 SD 卡或系統監控) 執行 */
+      vTaskDelay(pdMS_TO_TICKS(5));
   }
+}
+
+/*  在 FreeRTOSConfig.h 開啟 Method 2 堆疊溢位檢查，並於 main.c 實作 Hook  */
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+    (void)xTask;
+    printf("[ERR] Stack Overflow in task: %s\r\n", pcTaskName);
+    taskDISABLE_INTERRUPTS();
+    for (;;);
 }
 
 /****************************************************************************************************************
