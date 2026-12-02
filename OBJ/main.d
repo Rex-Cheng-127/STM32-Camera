@@ -54,3 +54,4 @@
 ..\obj\main.o: .\L1_Hardware\L1_TFTLCD\L1_TFTLCD.h
 ..\obj\main.o: .\L1_Hardware\L1_SD\L1_SD.h
 ..\obj\main.o: .\L2_Action\L2_PushBottom\L2_PushBottom.h
+..\obj\main.o: .\L2_Action\L2_CameraStream\L2_CameraStream.h

@@ -42,3 +42,5 @@
 ..\obj\l2_camerastream.o: ..\FreeRTOS\include\list.h
 ..\obj\l2_camerastream.o: ..\FreeRTOS\include\semphr.h
 ..\obj\l2_camerastream.o: ..\FreeRTOS\include\queue.h
+..\obj\l2_camerastream.o: .\L1_Hardware\L1_CMOS\L1_CMOS.h
+..\obj\l2_camerastream.o: .\L1_Hardware\L1_Delay\L1_Delay.h

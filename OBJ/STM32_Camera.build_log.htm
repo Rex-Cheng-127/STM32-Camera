@@ -39,12 +39,12 @@ compiling stm32f10x_dac.c...
 compiling stm32f10x_dbgmcu.c...
 compiling stm32f10x_dma.c...
 compiling stm32f10x_exti.c...
-compiling stm32f10x_flash.c...
 compiling stm32f10x_fsmc.c...
+compiling stm32f10x_flash.c...
 compiling stm32f10x_gpio.c...
 compiling stm32f10x_iwdg.c...
-compiling stm32f10x_i2c.c...
 compiling stm32f10x_pwr.c...
+compiling stm32f10x_i2c.c...
 compiling stm32f10x_rtc.c...
 compiling stm32f10x_sdio.c...
 compiling stm32f10x_rcc.c...
@@ -63,7 +63,7 @@ compiling main.c...
           ****************************************************************************************************************/
 .\L1_Hardware\L1_EEPROM\L1_EEPROM.h(73): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
-.\L1_Hardware\L1_CMOS\L1_CMOS.h(55): warning:  #1-D: last line of file ends without a newline
+.\L1_Hardware\L1_CMOS\L1_CMOS.h(52): warning:  #1-D: last line of file ends without a newline
           ****************************************************************************************************************/
 .\L1_Hardware\L1_TFTLCD\L1_TFTLCD.h(88): warning:  #1-D: last line of file ends without a newline
           ****************************************************************************************************************/
@@ -71,13 +71,13 @@ compiling main.c...
           ****************************************************************************************************************/
 .\L2_Action\L2_PushBottom\L2_PushBottom.h(49): warning:  #1-D: last line of file ends without a newline
           ****************************************************************************************************************/
-main.c(250): warning:  #177-D: variable "imgIndex"  was declared but never referenced
-    uint16_t imgIndex = 1;
-main.c(64): warning:  #177-D: variable "lineBuf"  was declared but never referenced
+.\L2_Action\L2_CameraStream\L2_CameraStream.h(58): warning:  #1-D: last line of file ends without a newline
+          ****************************************************************************************************************/
+main.c(65): warning:  #177-D: variable "lineBuf"  was declared but never referenced
   static uint8_t lineBuf[320 * 2]; // 640 Bytes ?–®??—ç·©è¡?
-main.c(175): warning:  #177-D: function "OV7670_ReadLine"  was declared but never referenced
-  static void OV7670_ReadLine(uint8_t *buf)
-main.c(71): warning:  #177-D: function "Save_Frame_To_SD"  was declared but never referenced
+main.c(70): warning:  #177-D: function "OV7670_ReadLine"  was declared but never referenced
+  static void OV7670_ReadLine(uint8_t *buf);
+main.c(72): warning:  #177-D: function "Save_Frame_To_SD"  was declared but never referenced
   static void Save_Frame_To_SD(uint16_t imgIndex);
 main.c: 13 warnings, 0 errors
 compiling stm32f10x_it.c...
@@ -87,6 +87,12 @@ stm32f10x_it.c(142): warning:  #223-D: function "xPortSysTickHandler" declared i
       xPortSysTickHandler();
 stm32f10x_it.c: 2 warnings, 0 errors
 compiling system_stm32f10x.c...
+compiling L1_LED.c...
+..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
+   ****************************************************************************************************************/
+L1_Hardware\L1_LED\L1_LED.c(41): warning:  #1-D: last line of file ends without a newline
+   ****************************************************************************************************************/
+L1_Hardware\L1_LED\L1_LED.c: 2 warnings, 0 errors
 compiling L1_Bottom.c...
 ..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
@@ -95,12 +101,6 @@ compiling L1_Bottom.c...
 L1_Hardware\L1_Bottom\L1_Bottom.c(50): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
 L1_Hardware\L1_Bottom\L1_Bottom.c: 3 warnings, 0 errors
-compiling L1_LED.c...
-..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
-   ****************************************************************************************************************/
-L1_Hardware\L1_LED\L1_LED.c(41): warning:  #1-D: last line of file ends without a newline
-   ****************************************************************************************************************/
-L1_Hardware\L1_LED\L1_LED.c: 2 warnings, 0 errors
 compiling L1_Delay.c...
 ..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
@@ -111,14 +111,6 @@ L1_Hardware\L1_Delay\L1_Delay.c(98): warning:  #940-D: missing return statement 
 L1_Hardware\L1_Delay\L1_Delay.c(187): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
 L1_Hardware\L1_Delay\L1_Delay.c: 4 warnings, 0 errors
-compiling L1_USART.c...
-..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
-   ****************************************************************************************************************/
-.\L1_Hardware\L1_Delay\L1_Delay.h(106): warning:  #1-D: last line of file ends without a newline
-          ****************************************************************************************************************/
-L1_Hardware\L1_USART\L1_USART.c(74): warning:  #1-D: last line of file ends without a newline
-   ****************************************************************************************************************/
-L1_Hardware\L1_USART\L1_USART.c: 3 warnings, 0 errors
 compiling L1_Flash.c...
 ..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
@@ -141,6 +133,14 @@ L1_Hardware\L1_Flash\L1_Flash.c(484): warning:  #223-D: function "vTaskDelay" de
 L1_Hardware\L1_Flash\L1_Flash.c(490): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
 L1_Hardware\L1_Flash\L1_Flash.c: 10 warnings, 0 errors
+compiling L1_USART.c...
+..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
+   ****************************************************************************************************************/
+.\L1_Hardware\L1_Delay\L1_Delay.h(106): warning:  #1-D: last line of file ends without a newline
+          ****************************************************************************************************************/
+L1_Hardware\L1_USART\L1_USART.c(74): warning:  #1-D: last line of file ends without a newline
+   ****************************************************************************************************************/
+L1_Hardware\L1_USART\L1_USART.c: 3 warnings, 0 errors
 compiling L1_Timer.c...
 ..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
@@ -166,13 +166,11 @@ compiling L1_CMOS.c...
    ****************************************************************************************************************/
 .\L1_Hardware\L1_Delay\L1_Delay.h(106): warning:  #1-D: last line of file ends without a newline
           ****************************************************************************************************************/
-L1_Hardware\L1_CMOS\L1_CMOS.h(55): warning:  #1-D: last line of file ends without a newline
+L1_Hardware\L1_CMOS\L1_CMOS.h(52): warning:  #1-D: last line of file ends without a newline
           ****************************************************************************************************************/
-L1_Hardware\L1_CMOS\L1_CMOS.c(186): warning:  #223-D: function "printf" declared implicitly
-      printf("OV7670 ID: 0x%02X%02X\r\n", pid, ver);
-L1_Hardware\L1_CMOS\L1_CMOS.c(202): warning:  #1-D: last line of file ends without a newline
+L1_Hardware\L1_CMOS\L1_CMOS.c(292): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
-L1_Hardware\L1_CMOS\L1_CMOS.c: 5 warnings, 0 errors
+L1_Hardware\L1_CMOS\L1_CMOS.c: 4 warnings, 0 errors
 compiling L1_TFTLCD.c...
 ..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
@@ -185,6 +183,14 @@ L1_Hardware\L1_TFTLCD\L1_TFTLCD.c(218): warning:  #223-D: function "printf" decl
 L1_Hardware\L1_TFTLCD\L1_TFTLCD.c(323): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
 L1_Hardware\L1_TFTLCD\L1_TFTLCD.c: 5 warnings, 0 errors
+compiling L1_SD.c...
+..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
+   ****************************************************************************************************************/
+L1_Hardware\L1_SD\L1_SD.h(49): warning:  #1-D: last line of file ends without a newline
+          ****************************************************************************************************************/
+L1_Hardware\L1_SD\L1_SD.c(157): warning:  #1-D: last line of file ends without a newline
+   ****************************************************************************************************************/
+L1_Hardware\L1_SD\L1_SD.c: 3 warnings, 0 errors
 compiling L2_PushBottom.c...
 ..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
@@ -195,23 +201,19 @@ L2_Action\L2_PushBottom\L2_PushBottom.h(49): warning:  #1-D: last line of file e
 L2_Action\L2_PushBottom\L2_PushBottom.c(41): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
 L2_Action\L2_PushBottom\L2_PushBottom.c: 4 warnings, 0 errors
-compiling L1_SD.c...
-..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
-   ****************************************************************************************************************/
-L1_Hardware\L1_SD\L1_SD.h(49): warning:  #1-D: last line of file ends without a newline
-          ****************************************************************************************************************/
-L1_Hardware\L1_SD\L1_SD.c(157): warning:  #1-D: last line of file ends without a newline
-   ****************************************************************************************************************/
-L1_Hardware\L1_SD\L1_SD.c: 3 warnings, 0 errors
+compiling croutine.c...
 compiling L2_CameraStream.c...
 ..\USER\types.h(61): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
-L2_Action\L2_CameraStream\L2_CameraStream.h(49): warning:  #1-D: last line of file ends without a newline
+.\L1_Hardware\L1_Delay\L1_Delay.h(106): warning:  #1-D: last line of file ends without a newline
           ****************************************************************************************************************/
-L2_Action\L2_CameraStream\L2_CameraStream.c(41): warning:  #1-D: last line of file ends without a newline
+.\L1_Hardware\L1_CMOS\L1_CMOS.h(52): warning:  #1-D: last line of file ends without a newline
+          ****************************************************************************************************************/
+L2_Action\L2_CameraStream\L2_CameraStream.h(58): warning:  #1-D: last line of file ends without a newline
+          ****************************************************************************************************************/
+L2_Action\L2_CameraStream\L2_CameraStream.c(104): warning:  #1-D: last line of file ends without a newline
    ****************************************************************************************************************/
-L2_Action\L2_CameraStream\L2_CameraStream.c: 3 warnings, 0 errors
-compiling croutine.c...
+L2_Action\L2_CameraStream\L2_CameraStream.c: 5 warnings, 0 errors
 compiling event_groups.c...
 compiling list.c...
 compiling queue.c...
@@ -221,10 +223,10 @@ compiling heap_4.c...
 compiling tasks.c...
 compiling port.c...
 linking...
-Program Size: Code=11140 RO-data=336 RW-data=140 ZI-data=17628  
+Program Size: Code=11928 RO-data=396 RW-data=144 ZI-data=17632  
 FromELF: creating hex file...
-"..\OBJ\STM32_Camera.axf" - 0 Error(s), 65 Warning(s).
-Build Time Elapsed:  00:00:15
+"..\OBJ\STM32_Camera.axf" - 0 Error(s), 66 Warning(s).
+Build Time Elapsed:  00:00:16
 </pre>
 </body>
 </html>
