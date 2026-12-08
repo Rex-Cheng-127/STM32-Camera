@@ -91,13 +91,20 @@ void OV7670_StreamFrameToILI9341(void)
 
     g_cam_short_rows = 0;
 
-    /* 3. 鎖定整張影格採樣，杜絕列間被 SysTick 或其他 Task 打斷而漏拍 */
+    /* 精簡 OV7670_StreamFrameToILI9341() 的內層迴圈（消除 pclk_timeout 雙重計數瓶頸）
+    原本每個 Byte 都會做兩次 32-bit 的 pclk_timeout 遞減與分支判斷，佔掉大量 CPU 週期。
+    改為直接以 PB10 (HREF) 歸零作為跳出條件，預先快取暫存器指標與縮短 WR 的 __NOP()，可大幅縮短單 Byte 處理時間：*/
+    
+    volatile uint32_t *pa_idr  = &GPIOA->IDR;
+    volatile uint32_t *pb_idr  = &GPIOB->IDR;
+    volatile uint32_t *pc_idr  = &GPIOC->IDR;
+    volatile uint32_t *pb_bsrr = &GPIOB->BSRR;
+
     taskENTER_CRITICAL();
 
     for (row = 0; row < 240; row++) {
-        /* 放大等待上限至 4000000，涵蓋降頻後的垂直消隱期 */
-        uint32_t href_timeout = 4000000;
-        while ((GPIOB->IDR & GPIO_Pin_10) == 0) {
+        uint32_t href_timeout = 2000000;
+        while ((*pb_idr & GPIO_Pin_10) == 0) {
             if (--href_timeout == 0) {
                 taskEXIT_CRITICAL();
                 g_cam_fail_reason = 2;
@@ -107,61 +114,42 @@ void OV7670_StreamFrameToILI9341(void)
         }
 
         for (byteIdx = 0; byteIdx < 640; byteIdx++) {
-            /* 600 次約 120~150us：遠大於 PCLK 半週期 (1.5us)，且小於 HBLANK (430us) */
-            uint32_t pclk_timeout = 600;
-            while ((GPIOA->IDR & GPIO_Pin_0) == 0) {
-                if (--pclk_timeout == 0) {
-                    /* 若 HREF 已拉低，代表本列已進空白期：補齊剩餘 Byte 並直接進下一列 */
-                    if ((GPIOB->IDR & GPIO_Pin_10) == 0) {
-                        while (byteIdx < 640) {
-                            ILI9341_WR_LOW();
-                            __NOP(); __NOP();
-                            ILI9341_WR_HIGH();
-                            byteIdx++;
-                        }
-                        g_cam_short_rows++;
-                        goto next_row;
+            /* 等待 PCLK 變高；若 HREF 先歸零代表本列已結束，補齊 GRAM 座標並換列 */
+            while ((*pa_idr & GPIO_Pin_0) == 0) {
+                if ((*pb_idr & GPIO_Pin_10) == 0) {
+                    while (byteIdx < 640) {
+                        ILI9341_WR_LOW();
+                        ILI9341_WR_HIGH();
+                        byteIdx++;
                     }
-                    taskEXIT_CRITICAL();
-                    g_cam_fail_reason = 3;
-                    g_cam_last_row = row;
-                    goto stream_abort;
+                    g_cam_short_rows++;
+                    goto next_row;
                 }
             }
 
-            uint8_t pixelByte = (uint8_t)(GPIOC->IDR & 0x00FF);
-            GPIOB->BSRR = g_bsrr_lut[pixelByte];
-
+            *pb_bsrr = g_bsrr_lut[*pc_idr & 0x00FF];
             ILI9341_WR_LOW();
-            __NOP(); __NOP();
+            __NOP(); // 72MHz 下單一 NOP 已高於 ILI9341 最低 15ns 寫入脈寬
             ILI9341_WR_HIGH();
 
-            pclk_timeout = 600;
-            while ((GPIOA->IDR & GPIO_Pin_0) != 0) {
-                if (--pclk_timeout == 0) {
-                    if ((GPIOB->IDR & GPIO_Pin_10) == 0) {
+            /* 等待 PCLK 回到低電位 */
+            while ((*pa_idr & GPIO_Pin_0) != 0) {
+                if ((*pb_idr & GPIO_Pin_10) == 0) {
+                    byteIdx++;
+                    while (byteIdx < 640) {
+                        ILI9341_WR_LOW();
+                        ILI9341_WR_HIGH();
                         byteIdx++;
-                        while (byteIdx < 640) {
-                            ILI9341_WR_LOW();
-                            __NOP(); __NOP();
-                            ILI9341_WR_HIGH();
-                            byteIdx++;
-                        }
-                        g_cam_short_rows++;
-                        goto next_row;
                     }
-                    taskEXIT_CRITICAL();
-                    g_cam_fail_reason = 3;
-                    g_cam_last_row = row;
-                    goto stream_abort;
+                    g_cam_short_rows++;
+                    goto next_row;
                 }
             }
         }
 
     next_row:
-        /* 等待 HREF 確實歸零，連續讀取兩次過濾下降沿振鈴 */
         href_timeout = 500000;
-        while (((GPIOB->IDR & GPIO_Pin_10) != 0) || ((GPIOB->IDR & GPIO_Pin_10) != 0)) {
+        while (((*pb_idr & GPIO_Pin_10) != 0) || ((*pb_idr & GPIO_Pin_10) != 0)) {
             if (--href_timeout == 0) break;
         }
     }

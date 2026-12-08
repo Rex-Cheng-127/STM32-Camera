@@ -43,8 +43,10 @@ volatile uint8_t g_ov7670_vsync_flag = 0;
 static const uint8_t ov7670_qvga_rgb565_regs[][2] = {
     /* 1. 輸出解析度、RGB565 與降頻時脈設定 */
     {0x12, 0x04}, // COM7: VGA RGB 基底，搭配 DCW /2 輸出 320x240
-    {0x11, 0x0B}, // CLKRC: 12 分頻 (-O0 穩定採樣基準; 實景穩定後可試調 0x09 或 0x07)
-//    {0x11, 0x0F}, // CLKRC: 16 分頻 for test
+//    {0x11, 0x00}, // CLKRC: 1 分頻 (10 FPS)
+    {0x11, 0x01}, // CLKRC: 2 分頻 (5 FPS)
+//    {0x11, 0x03}, // CLKRC: 4 分頻 (2.5 FPS)
+//    {0x11, 0x0B}, // CLKRC: 12 分頻 (-O0 穩定採樣基準; 實景穩定後可試調 0x09 或 0x07)
     {0x6B, 0x0A}, // DBLV: Bypass PLL，啟用內部穩壓器
     {0x3E, 0x19}, // COM14: 啟用 DCW/縮放手動 PCLK 分頻 (/2)
     {0x40, 0xD0}, // COM15: 全範圍輸出 [00~FF] + RGB565 格式
