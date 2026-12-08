@@ -3,7 +3,7 @@
 <title>Static Call Graph - [..\OBJ\STM32_Camera.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image ..\OBJ\STM32_Camera.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060750: Last Updated: Tue Dec 08 17:29:16 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060750: Last Updated: Tue Dec 08 17:58:11 2026
 <BR><P>
 <H3>Maximum Stack Usage =        176 bytes + Unknown(Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -465,7 +465,7 @@ Global Symbols
 <BR>[Address Reference Count : 1]<UL><LI> startup_stm32f10x_hd.o(RESET)
 </UL>
 <P><STRONG><a name="[64]"></a>Delay_ms</STRONG> (Thumb, 24 bytes, Stack size 8 bytes, l1_delay.o(i.Delay_ms))
-<BR><BR>[Stack]<UL><LI>Max Depth = 16<LI>Call Chain = Delay_ms &rArr; Delay_us
+<BR><BR>[Stack]<UL><LI>Max Depth = 20<LI>Call Chain = Delay_ms &rArr; Delay_us
 </UL>
 <BR>[Calls]<UL><LI><a href="#[65]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Delay_us
 </UL>
@@ -473,8 +473,8 @@ Global Symbols
 <LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
 </UL>
 
-<P><STRONG><a name="[65]"></a>Delay_us</STRONG> (Thumb, 34 bytes, Stack size 8 bytes, l1_delay.o(i.Delay_us))
-<BR><BR>[Stack]<UL><LI>Max Depth = 8<LI>Call Chain = Delay_us
+<P><STRONG><a name="[65]"></a>Delay_us</STRONG> (Thumb, 72 bytes, Stack size 12 bytes, l1_delay.o(i.Delay_us))
+<BR><BR>[Stack]<UL><LI>Max Depth = 12<LI>Call Chain = Delay_us
 </UL>
 <BR>[Called By]<UL><LI><a href="#[76]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_ReadReg
 <LI><a href="#[64]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Delay_ms
@@ -561,8 +561,8 @@ Global Symbols
 <P><STRONG><a name="[6d]"></a>ILI9341_Display_Test</STRONG> (Thumb, 142 bytes, Stack size 8 bytes, l1_tftlcd.o(i.ILI9341_Display_Test))
 <BR><BR>[Stack]<UL><LI>Max Depth = 88<LI>Call Chain = ILI9341_Display_Test &rArr; LCD_FillRect &rArr; LCD_SetWindow &rArr; LCD_WriteData8 &rArr; LCD_WriteBus
 </UL>
-<BR>[Calls]<UL><LI><a href="#[6f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillRect
-<LI><a href="#[6a]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SafeDelayMs
+<BR>[Calls]<UL><LI><a href="#[6a]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SafeDelayMs
+<LI><a href="#[6f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillRect
 <LI><a href="#[6e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__2printf
 </UL>
 <BR>[Called By]<UL><LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
@@ -575,6 +575,7 @@ Global Symbols
 <LI><a href="#[71]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_WriteBus
 </UL>
 <BR>[Called By]<UL><LI><a href="#[6d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ILI9341_Display_Test
+<LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
 </UL>
 
 <P><STRONG><a name="[70]"></a>LCD_SetWindow</STRONG> (Thumb, 82 bytes, Stack size 24 bytes, l1_tftlcd.o(i.LCD_SetWindow))
@@ -583,8 +584,8 @@ Global Symbols
 <BR>[Calls]<UL><LI><a href="#[6c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_WriteData8
 <LI><a href="#[6b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_WriteCmd
 </UL>
-<BR>[Called By]<UL><LI><a href="#[6f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillRect
-<LI><a href="#[80]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_StreamFrameToILI9341
+<BR>[Called By]<UL><LI><a href="#[80]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_StreamFrameToILI9341
+<LI><a href="#[6f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillRect
 </UL>
 
 <P><STRONG><a name="[6b]"></a>LCD_WriteCmd</STRONG> (Thumb, 32 bytes, Stack size 8 bytes, l1_tftlcd.o(i.LCD_WriteCmd))
@@ -629,8 +630,8 @@ Global Symbols
 <LI><a href="#[67]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;EXTI_ClearITPendingBit
 <LI><a href="#[62]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;RCC_APB2PeriphClockCmd
 <LI><a href="#[77]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_WriteReg
-<LI><a href="#[73]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_MCO_Init
 <LI><a href="#[76]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_ReadReg
+<LI><a href="#[73]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_MCO_Init
 <LI><a href="#[64]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Delay_ms
 </UL>
 <BR>[Called By]<UL><LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
@@ -656,7 +657,6 @@ Global Symbols
 <LI><a href="#[65]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Delay_us
 </UL>
 <BR>[Called By]<UL><LI><a href="#[72]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_Init
-<LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
 </UL>
 
 <P><STRONG><a name="[80]"></a>OV7670_StreamFrameToILI9341</STRONG> (Thumb, 398 bytes, Stack size 40 bytes, l2_camerastream.o(i.OV7670_StreamFrameToILI9341))
@@ -857,15 +857,15 @@ Global Symbols
 </UL>
 <BR>[Address Reference Count : 1]<UL><LI> printfa.o(i.__0printf)
 </UL>
-<P><STRONG><a name="[46]"></a>main</STRONG> (Thumb, 110 bytes, Stack size 16 bytes, main.o(i.main))
+<P><STRONG><a name="[46]"></a>main</STRONG> (Thumb, 154 bytes, Stack size 16 bytes, main.o(i.main))
 <BR><BR>[Stack]<UL><LI>Max Depth = 176<LI>Call Chain = main &rArr; vTaskStartScheduler &rArr; xTaskCreate &rArr; pvPortMalloc &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
 </UL>
 <BR>[Calls]<UL><LI><a href="#[a4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;xTaskCreate
 <LI><a href="#[a5]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;vTaskStartScheduler
 <LI><a href="#[97]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;USART1_Debug_Init
 <LI><a href="#[8b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;SystemClock_HSE_72MHz_Init
-<LI><a href="#[76]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_ReadReg
 <LI><a href="#[72]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_Init
+<LI><a href="#[6f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillRect
 <LI><a href="#[6d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ILI9341_Display_Test
 <LI><a href="#[68]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ILI9341_8Bit_Init
 <LI><a href="#[64]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Delay_ms
