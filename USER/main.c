@@ -149,7 +149,8 @@ Ref: ILI9341_DS_V1.09_20110315.pdf
     printf("SD Card Init/Mount Failed!\r\n");
   }
 #endif
-
+  /* 在 main() 呼叫 OV7670_Init() 前補上電源穩定延時 */
+  Delay_ms(100);
   // 5. OV7670 相機 Init
   uint8_t cam_ret = OV7670_Init();
   uint8_t pid     = OV7670_ReadReg(0x0A); // 正常應為 0x76
