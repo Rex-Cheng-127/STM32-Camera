@@ -3,7 +3,7 @@
 <title>Static Call Graph - [..\OBJ\STM32_Camera.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image ..\OBJ\STM32_Camera.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060750: Last Updated: Tue Dec 08 15:38:30 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060750: Last Updated: Tue Dec 08 17:07:07 2026
 <BR><P>
 <H3>Maximum Stack Usage =        176 bytes + Unknown(Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -617,7 +617,7 @@ Global Symbols
 <BR>[Called By]<UL><LI><a href="#[72]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_Init
 </UL>
 
-<P><STRONG><a name="[72]"></a>OV7670_Init</STRONG> (Thumb, 340 bytes, Stack size 32 bytes, l1_cmos.o(i.OV7670_Init))
+<P><STRONG><a name="[72]"></a>OV7670_Init</STRONG> (Thumb, 366 bytes, Stack size 32 bytes, l1_cmos.o(i.OV7670_Init))
 <BR><BR>[Stack]<UL><LI>Max Depth = 72<LI>Call Chain = OV7670_Init &rArr; OV7670_WriteReg &rArr; SCCB_WriteByte &rArr; SCCB_Delay
 </UL>
 <BR>[Calls]<UL><LI><a href="#[7a]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;NVIC_Init
@@ -659,7 +659,7 @@ Global Symbols
 <LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
 </UL>
 
-<P><STRONG><a name="[80]"></a>OV7670_StreamFrameToILI9341</STRONG> (Thumb, 482 bytes, Stack size 32 bytes, l2_camerastream.o(i.OV7670_StreamFrameToILI9341))
+<P><STRONG><a name="[80]"></a>OV7670_StreamFrameToILI9341</STRONG> (Thumb, 538 bytes, Stack size 32 bytes, l2_camerastream.o(i.OV7670_StreamFrameToILI9341))
 <BR><BR>[Stack]<UL><LI>Max Depth = 72<LI>Call Chain = OV7670_StreamFrameToILI9341 &rArr; LCD_SetWindow &rArr; LCD_WriteData8 &rArr; LCD_WriteBus
 </UL>
 <BR>[Calls]<UL><LI><a href="#[67]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;EXTI_ClearITPendingBit
