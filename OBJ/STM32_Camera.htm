@@ -3,7 +3,7 @@
 <title>Static Call Graph - [..\OBJ\STM32_Camera.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image ..\OBJ\STM32_Camera.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060750: Last Updated: Tue Dec 08 17:07:07 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060750: Last Updated: Tue Dec 08 17:29:16 2026
 <BR><P>
 <H3>Maximum Stack Usage =        176 bytes + Unknown(Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -659,8 +659,8 @@ Global Symbols
 <LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
 </UL>
 
-<P><STRONG><a name="[80]"></a>OV7670_StreamFrameToILI9341</STRONG> (Thumb, 538 bytes, Stack size 32 bytes, l2_camerastream.o(i.OV7670_StreamFrameToILI9341))
-<BR><BR>[Stack]<UL><LI>Max Depth = 72<LI>Call Chain = OV7670_StreamFrameToILI9341 &rArr; LCD_SetWindow &rArr; LCD_WriteData8 &rArr; LCD_WriteBus
+<P><STRONG><a name="[80]"></a>OV7670_StreamFrameToILI9341</STRONG> (Thumb, 398 bytes, Stack size 40 bytes, l2_camerastream.o(i.OV7670_StreamFrameToILI9341))
+<BR><BR>[Stack]<UL><LI>Max Depth = 80<LI>Call Chain = OV7670_StreamFrameToILI9341 &rArr; LCD_SetWindow &rArr; LCD_WriteData8 &rArr; LCD_WriteBus
 </UL>
 <BR>[Calls]<UL><LI><a href="#[67]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;EXTI_ClearITPendingBit
 <LI><a href="#[81]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;xTaskGetTickCount
@@ -903,7 +903,7 @@ Global Symbols
 </UL>
 
 <P><STRONG><a name="[4a]"></a>vCameraStreamTask</STRONG> (Thumb, 16 bytes, Stack size 0 bytes, main.o(i.vCameraStreamTask))
-<BR><BR>[Stack]<UL><LI>Max Depth = 72<LI>Call Chain = vCameraStreamTask &rArr; OV7670_StreamFrameToILI9341 &rArr; LCD_SetWindow &rArr; LCD_WriteData8 &rArr; LCD_WriteBus
+<BR><BR>[Stack]<UL><LI>Max Depth = 80<LI>Call Chain = vCameraStreamTask &rArr; OV7670_StreamFrameToILI9341 &rArr; LCD_SetWindow &rArr; LCD_WriteData8 &rArr; LCD_WriteBus
 </UL>
 <BR>[Calls]<UL><LI><a href="#[b8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;vTaskDelay
 <LI><a href="#[80]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OV7670_StreamFrameToILI9341
