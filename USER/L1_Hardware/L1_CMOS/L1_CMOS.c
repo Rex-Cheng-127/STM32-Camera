@@ -44,6 +44,7 @@ static const uint8_t ov7670_qvga_rgb565_regs[][2] = {
     /* 1. 輸出解析度、RGB565 與降頻時脈設定 */
     {0x12, 0x04}, // COM7: VGA RGB 基底，搭配 DCW /2 輸出 320x240
     {0x11, 0x0B}, // CLKRC: 12 分頻 (-O0 穩定採樣基準; 實景穩定後可試調 0x09 或 0x07)
+//    {0x11, 0x0F}, // CLKRC: 16 分頻 for test
     {0x6B, 0x0A}, // DBLV: Bypass PLL，啟用內部穩壓器
     {0x3E, 0x19}, // COM14: 啟用 DCW/縮放手動 PCLK 分頻 (/2)
     {0x40, 0xD0}, // COM15: 全範圍輸出 [00~FF] + RGB565 格式
@@ -82,14 +83,18 @@ static const uint8_t ov7670_qvga_rgb565_regs[][2] = {
     /* 5. 類比黑電位與色彩補償 */
     {0xB0, 0x84}, {0xB1, 0x0C}, {0xB2, 0x0E}, {0xB3, 0x82}, {0xB8, 0x0A},
 
-    /* 6. 自動曝光 / 自動白平衡與降頻抗過曝設定 */
-    {0x41, 0x08}, // COM16: 啟用 AWB 增益
-    {0x13, 0xC7}, // COM8: 啟用快速 AGC/AWB/AEC，關閉 Banding Filter 解除長曝光過曝
-    {0x3B, 0x02}, // COM11: 允許強光下採用短曝光
-    {0x14, 0x1A}, // COM9: 將 AGC 增益上限降至 4x，減少雜訊與死白
-    {0x24, 0x50}, // AEW: 調降自動曝光穩定區上限
-    {0x25, 0x40}, // AEB: 調降自動曝光穩定區下限
-    {0x1E, 0x01}, // MVFP: 畫面方向 (Bit5=水平鏡像, Bit4=垂直翻轉，可試 0x01/0x21/0x11/0x31)
+    /* 替換 ov7670_qvga_rgb565_regs 第 6 區段的自動曝光與增益設定 */
+    {0x41, 0x08}, // COM16: 啟用 AWB 增益[cite: 4]
+    {0x13, 0xC7}, // COM8: 快速 AEC/AGC、無限步階、關閉 Banding Filter、開 AGC/AWB/AEC[cite: 4]
+    {0x3B, 0x02}, // COM11: 關閉夜視模式，允許強光下採用短曝光[cite: 4]
+    {0x14, 0x0A}, // COM9: 將 AGC 增益上限壓低至 2x (Bit[6:4]=000)，避免過曝[cite: 4]
+    {0x24, 0x28}, // AEW: 大幅調降穩定曝光上限目標 (預設 0x75)[cite: 4]
+    {0x25, 0x18}, // AEB: 大幅調降穩定曝光下限目標 (預設 0x63)[cite: 4]
+    {0x26, 0x41}, // VPT: 同步下修快速曝光區間 (預設 0xD4)，否則 AEC 不會往下追暗[cite: 4]
+    {0x55, 0x00}, // BRIGHT: 亮度偏移歸零[cite: 4]
+    {0x56, 0x40}, // CONTRAS: 對比度維持預設 1x[cite: 4]
+    {0x20, 0x04}, // ADCCTR0: 維持 1x ADC 量程[cite: 4]
+    {0x1E, 0x01}, // MVFP: 畫面方向
 };
 
 /****************************************************************************************************************
@@ -338,6 +343,11 @@ uint8_t OV7670_Init(void)
     /* 寫完觸發邊緣後，立即暫時遮蔽並清除旗標，等任務準備好才開啟 */
     EXTI->IMR &= ~EXTI_Line2;
     EXTI_ClearITPendingBit(EXTI_Line2);
+
+    /* 在 OV7670_Init()初始化一次LUT： */
+    for (uint16_t i = 0; i < 256; i++) {
+        g_bsrr_lut[i] = ((uint32_t)(~i & 0x00FF) << 16) | i;
+    }
 
     return 0;
 }
