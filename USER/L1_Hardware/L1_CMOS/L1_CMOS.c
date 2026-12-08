@@ -39,25 +39,28 @@
  ****************************************************************************************************************/
 volatile uint8_t g_ov7670_vsync_flag = 0;
 
-/* ==================== QVGA (320x240) RGB565 降頻設定表 ==================== */
+/* ==================== QVGA (320x240) RGB565 降頻設定表 (已清理衝突值) ==================== */
 static const uint8_t ov7670_qvga_rgb565_regs[][2] = {
     /* 1. 輸出解析度、RGB565 與降頻時脈設定 */
-    {0x12, 0x14}, // COM7:  QVGA (320x240) + RGB 模式
-    {0x11, 0x03}, // CLKRC: 輸入 8MHz / (3+1) = 2MHz (降頻避免無 FIFO 漏拍)
-    {0x6B, 0x0A}, // DBLV:  Bypass PLL，啟用內部穩壓器
+    {0x12, 0x04}, // COM7: VGA RGB 基底，搭配 DCW /2 輸出 320x240
+    {0x11, 0x0B}, // CLKRC: 12 分頻 (-O0 穩定採樣基準; 實景穩定後可試調 0x09 或 0x07)
+    {0x6B, 0x0A}, // DBLV: Bypass PLL，啟用內部穩壓器
     {0x3E, 0x19}, // COM14: 啟用 DCW/縮放手動 PCLK 分頻 (/2)
     {0x40, 0xD0}, // COM15: 全範圍輸出 [00~FF] + RGB565 格式
     {0x8C, 0x00}, // RGB444: 關閉
-    {0x3A, 0x04}, // TSLB:  標準輸出順序
-    {0x0C, 0x04}, // COM3:  啟用 DCW 下採樣
-    {0x15, 0x20}, // COM10: 水平空白期間 PCLK 不翻轉 (減少雜訊與誤觸發)
+    {0x3A, 0x04}, // TSLB: 標準輸出順序
+    {0x0C, 0x04}, // COM3: 啟用 DCW 下採樣 (不可設 0x44)
+    {0x15, 0x20}, // COM10: HBLANK 期間 PCLK 不翻轉，上升沿保持資料穩定
+    {0x09, 0x03}, // COM2: 4x IO 驅動電流
+    {0x3D, 0x88}, // COM13: 啟用 Gamma，Bit0=0
 
-    /* 2. 縮放引擎 (VGA -> QVGA 2x 下採樣) */
-    {0x70, 0x3A}, // SCALING_XSC
-    {0x71, 0x35}, // SCALING_YSC (測試時改 0xB5 可輸出 8 色條測試圖)
+    /* 2. 縮放引擎 (VGA -> QVGA 2x 下採樣，關閉所有測試條) */
+    {0x42, 0x00}, // COM17: 關閉 DSP 測試條
+    {0x70, 0x3A}, // SCALING_XSC: Bit7=0
+    {0x71, 0x35}, // SCALING_YSC: Bit7=0 (關閉 8 色測試條，改輸出即時畫面)
     {0x72, 0x11}, // SCALING_DCWCTR: 水平/垂直各 1/2 下採樣
     {0x73, 0xF1}, // SCALING_PCLK_DIV: DSP PCLK /2
-    {0xA2, 0x02}, // SCALING_PCLK_DELAY
+    {0xA2, 0x00}, // SCALING_PCLK_DELAY: 歸零延遲偏移
 
     /* 3. QVGA 有效視窗裁切 (對應 320x240) */
     {0x17, 0x16}, // HSTART
@@ -67,18 +70,37 @@ static const uint8_t ov7670_qvga_rgb565_regs[][2] = {
     {0x1A, 0x7A}, // VSTOP
     {0x03, 0x0A}, // VREF
 
-    /* 4. 色彩矩陣與自動影像控制 (AEC / AGC / AWB) */
-    {0x4F, 0xB3}, {0x50, 0xB3}, {0x51, 0x00},
-    {0x52, 0x3D}, {0x53, 0xA7}, {0x54, 0xE4},
-    {0x58, 0x9E}, // MTXS
-    {0x13, 0xE7}, // COM8: 開啟快速 AGC / AEC / AWB
-    {0x1E, 0x01}, // MVFP: 畫面方向 (Bit5=水平鏡像, Bit4=垂直翻轉)
-};
+    /* 4. 已校正之 U/V 對調色彩矩陣 (BT.601 比例) */
+    {0x4F, 0x22}, // MTX1: U_R (-34)
+    {0x50, 0x5E}, // MTX2: U_G (-94)
+    {0x51, 0x80}, // MTX3: U_B (+128)
+    {0x52, 0x80}, // MTX4: V_R (+128)
+    {0x53, 0x6B}, // MTX5: V_G (-107)
+    {0x54, 0x15}, // MTX6: V_B (-21)
+    {0x58, 0xB3}, // MTXS: Bit7=1(自動對比中心) + Bit[5:0]=110011 [-, -, +, +, -, -]
 
+    /* 5. 類比黑電位與色彩補償 */
+    {0xB0, 0x84}, {0xB1, 0x0C}, {0xB2, 0x0E}, {0xB3, 0x82}, {0xB8, 0x0A},
+
+    /* 6. 自動曝光 / 自動白平衡與降頻抗過曝設定 */
+    {0x41, 0x08}, // COM16: 啟用 AWB 增益
+    {0x13, 0xC7}, // COM8: 啟用快速 AGC/AWB/AEC，關閉 Banding Filter 解除長曝光過曝
+    {0x3B, 0x02}, // COM11: 允許強光下採用短曝光
+    {0x14, 0x1A}, // COM9: 將 AGC 增益上限降至 4x，減少雜訊與死白
+    {0x24, 0x50}, // AEW: 調降自動曝光穩定區上限
+    {0x25, 0x40}, // AEB: 調降自動曝光穩定區下限
+    {0x1E, 0x01}, // MVFP: 畫面方向 (Bit5=水平鏡像, Bit4=垂直翻轉，可試 0x01/0x21/0x11/0x31)
+};
 
 /****************************************************************************************************************
  * Private function prototypes
  ****************************************************************************************************************/
+
+ static void SCCB_Delay(void);
+ static void SCCB_Start(void);
+ static void SCCB_Stop(void);
+ static uint8_t SCCB_WriteByte(uint8_t data);
+ static uint8_t SCCB_ReadByte(void);
 
 
 /****************************************************************************************************************
@@ -108,24 +130,24 @@ void OV7670_MCO_Init(void)
 
 
 /* ==================== 軟體 SCCB 通訊實作 ==================== */
+static void SCCB_Delay(void)
+{
+    /* 64/72MHz 下約 10~15 us，讓開漏輸出與 10k/4.7k 上拉電阻有充足上升時間 */
+    for (volatile uint32_t i = 0; i < 150; i++);
+}
+
 static void SCCB_Start(void)
 {
-    SCCB_SDA_H();
-    SCCB_SCL_H();
-    Delay_us(5);
-    SCCB_SDA_L();
-    Delay_us(5);
-    SCCB_SCL_L();
+    SCCB_SDA_H(); SCCB_SCL_H(); SCCB_Delay();
+    SCCB_SDA_L(); SCCB_Delay();
+    SCCB_SCL_L(); SCCB_Delay();
 }
 
 static void SCCB_Stop(void)
 {
-    SCCB_SDA_L();
-    Delay_us(5);
-    SCCB_SCL_H();
-    Delay_us(5);
-    SCCB_SDA_H();
-    Delay_us(5);
+    SCCB_SDA_L(); SCCB_Delay();
+    SCCB_SCL_H(); SCCB_Delay();
+    SCCB_SDA_H(); SCCB_Delay();
 }
 
 static uint8_t SCCB_WriteByte(uint8_t data)
@@ -135,38 +157,32 @@ static uint8_t SCCB_WriteByte(uint8_t data)
         if (data & 0x80) SCCB_SDA_H();
         else             SCCB_SDA_L();
         data <<= 1;
-        Delay_us(5);
-        SCCB_SCL_H();
-        Delay_us(5);
-        SCCB_SCL_L();
+        SCCB_Delay();
+        SCCB_SCL_H(); SCCB_Delay();
+        SCCB_SCL_L(); SCCB_Delay(); // 補齊每個 bit 結束後的低電位期
     }
-    SCCB_SDA_H(); // 釋放 SDA 讀取第 9 位 (Don't care / ACK)
-    Delay_us(5);
-    SCCB_SCL_H();
-    Delay_us(5);
+    SCCB_SDA_H(); SCCB_Delay();
+    SCCB_SCL_H(); SCCB_Delay();
     ack = SCCB_SDA_READ();
-    SCCB_SCL_L();
-    return ack;   // 0 代表成功收到 ACK
+    SCCB_SCL_L(); SCCB_Delay();     // 關鍵：第 9 拍結束後等待 SCL 低電位穩定
+    return ack;
 }
 
 static uint8_t SCCB_ReadByte(void)
 {
     uint8_t data = 0;
-    SCCB_SDA_H(); // 開漏模式拉高即釋放匯流排為輸入
+    SCCB_SDA_H();
+    SCCB_Delay(); // 關鍵：先等 OV7670 將最高位元 (Bit 7) 放上 SDA，再拉高 SCL
     for (uint8_t i = 0; i < 8; i++) {
         data <<= 1;
-        SCCB_SCL_H();
-        Delay_us(5);
+        SCCB_SCL_H(); SCCB_Delay();
         if (SCCB_SDA_READ()) data |= 0x01;
-        SCCB_SCL_L();
-        Delay_us(5);
+        SCCB_SCL_L(); SCCB_Delay();
     }
-    /* SCCB 單一位元組讀取結束需發送 NACK */
-    SCCB_SDA_H();
-    Delay_us(5);
-    SCCB_SCL_H();
-    Delay_us(5);
-    SCCB_SCL_L();
+    /* NACK */
+    SCCB_SDA_H(); SCCB_Delay();
+    SCCB_SCL_H(); SCCB_Delay();
+    SCCB_SCL_L(); SCCB_Delay();
     return data;
 }
 
@@ -211,14 +227,19 @@ uint8_t OV7670_Init(void)
     OV7670_MCO_Init();
     Delay_ms(10);
 
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOC |
-                           RCC_APB2Periph_AFIO, ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB |
+                       RCC_APB2Periph_GPIOC | RCC_APB2Periph_AFIO, ENABLE);
 
-    /* 1. PA0(PCLK), PA1(HREF), PA2(VSYNC): 浮空輸入 */
-    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2;
+    /* 1. PA0(PCLK), PA2(VSYNC): 浮空輸入 */
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0 | GPIO_Pin_2;
     GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_IN_FLOATING;
     GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
     GPIO_Init(GPIOA, &GPIO_InitStructure);
+
+    /* 新增 PB10 (HREF) 浮空輸入，不影響 PB0~PB8 的 LCD 輸出設定 */
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_10;
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_IN_FLOATING;
+    GPIO_Init(GPIOB, &GPIO_InitStructure);
 
     /* 2. PA3(RESET): 推挽輸出執行硬體重置 (若硬體直接接 3.3V 亦不影響) */
     GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_3;
@@ -260,9 +281,48 @@ uint8_t OV7670_Init(void)
         }
     }
 
+#if 0 // 純淨 8 色條驗證：恢復 GGAIN=0x80 並測試 U/V 對調修正
+    /* 7-1. 針對 Keil -O0 覆寫時脈分頻與 I/O 驅動（保留暫存器表內 0x3E=0x19, 0x73=0xF1 的 /2 比例） */
+    // OV7670_WriteReg(0x11, 0x0B); // CLKRC: 12 分頻 (8MHz/10=666.67kHz -> PCLK=333kHz, 每 Byte 3us)
+    // OV7670_WriteReg(0x15, 0x20); // COM10: 水平空白期間 PCLK 不翻轉，防止讀入無效空白區
+    // OV7670_WriteReg(0x09, 0x03); // COM2: 4x 驅動電流，改善 PB10/PA0 與 D0~D7 杜邦線波形
+
+
+
+
+    OV7670_WriteReg(0x42, 0x00); // 關閉 DSP Color Bar
+    OV7670_WriteReg(0x70, 0x3A);
+    OV7670_WriteReg(0x71, 0xB5); // 開啟 8 色測試條
+
+    /* 鎖定三色增益為 1x 中性基準 (參考驅動基準常用 0x40) */
+    OV7670_WriteReg(0x13, 0x00); // 關閉 AGC/AWB/AEC
+    OV7670_WriteReg(0x01, 0x40); // BLUE Gain (1x)
+    OV7670_WriteReg(0x02, 0x40); // RED Gain (1x)
+    OV7670_WriteReg(0x6A, 0x40); // GGAIN (1x，避免 0x80 使綠通道壓過紅通道)
+
+    OV7670_WriteReg(0x3D, 0x88); // COM13: 維持 0x88
+
+    /* 對調後且符合 BT.601 比例的色彩矩陣 (白平衡點總和為 0，黃色保留正 V 值) */
+    OV7670_WriteReg(0x4F, 0x22); // U_R (-0.133)
+    OV7670_WriteReg(0x50, 0x5E); // U_G (-0.367)
+    OV7670_WriteReg(0x51, 0x80); // U_B (+0.500)
+    OV7670_WriteReg(0x52, 0x80); // V_R (+0.500)
+    OV7670_WriteReg(0x53, 0x6B); // V_G (-0.419)
+    OV7670_WriteReg(0x54, 0x15); // V_B (-0.081)
+    OV7670_WriteReg(0x58, 0xB3); // MTXS: 符號為 [-, -, +, +, -, -]
+
+    /* 回讀確認 (數值應與上方寫入完全一致) */
+    volatile uint8_t chk6A = OV7670_ReadReg(0x6A); // 應為 0x80
+    volatile uint8_t chk3D = OV7670_ReadReg(0x3D); // 應為 0x89 (測試組 B 時為 0x88)
+    volatile uint8_t chk70 = OV7670_ReadReg(0x70); // 應為 0x3A
+    volatile uint8_t chk71 = OV7670_ReadReg(0x71); // 應為 0xB5
+#endif
+
+
     /* 8. 設定 PA2 (VSYNC) 掛載 EXTI2 下降沿外部中斷 (偵測新影格開始) */
     GPIO_EXTILineConfig(GPIO_PortSourceGPIOA, GPIO_PinSource2);
 
+    /* OV7670_Init() 內的 EXTI2 設定：先 ENABLE 才能寫入 FTSR 下降沿設定 */
     EXTI_InitStructure.EXTI_Line    = EXTI_Line2;
     EXTI_InitStructure.EXTI_Mode    = EXTI_Mode_Interrupt;
     EXTI_InitStructure.EXTI_Trigger = EXTI_Trigger_Falling;
@@ -275,6 +335,10 @@ uint8_t OV7670_Init(void)
     NVIC_InitStructure.NVIC_IRQChannelCmd                = ENABLE;
     NVIC_Init(&NVIC_InitStructure);
 
+    /* 寫完觸發邊緣後，立即暫時遮蔽並清除旗標，等任務準備好才開啟 */
+    EXTI->IMR &= ~EXTI_Line2;
+    EXTI_ClearITPendingBit(EXTI_Line2);
+
     return 0;
 }
 
@@ -283,6 +347,7 @@ void EXTI2_IRQHandler(void)
 {
     if (EXTI_GetITStatus(EXTI_Line2) != RESET) {
         EXTI_ClearITPendingBit(EXTI_Line2);
+        EXTI->IMR &= ~EXTI_Line2; // 單次觸發後關閉遮罩，杜絕重複重進與線材抖動
         g_ov7670_vsync_flag = 1;
     }
 }

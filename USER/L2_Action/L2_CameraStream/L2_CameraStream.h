@@ -39,7 +39,11 @@ extern void LCD_SetWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1);
  ****************************************************************************************************************/
 
 /* 專案 ILI9341 硬體腳位定義 (PB9=CS, PC10=WR) */
-#define ILI9341_CS_HIGH()   (GPIOB->BSRR = GPIO_Pin_9)
+#define ILI9341_CS_LOW()    (GPIOC->BRR  = GPIO_Pin_8)
+#define ILI9341_CS_HIGH()   (GPIOC->BSRR = GPIO_Pin_8)
+
+#define ILI9341_RS_HIGH()   (GPIOC->BSRR = GPIO_Pin_9)
+
 #define ILI9341_WR_LOW()    (GPIOC->BRR  = GPIO_Pin_10)
 #define ILI9341_WR_HIGH()   (GPIOC->BSRR = GPIO_Pin_10)
 
