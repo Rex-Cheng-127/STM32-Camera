@@ -37,6 +37,7 @@
 /****************************************************************************************************************
  * Private variables
  ****************************************************************************************************************/
+static uint8_t g_dwt_ready = 0;
 
 /****************************************************************************************************************
  * Private function prototypes
@@ -97,28 +98,46 @@ ErrorStatus SystemClock_HSE_72MHz_Init(void)
 	RCC_MCOConfig(RCC_MCO_HSE);
 }
 
-/* 裸機精準延時 (72MHz 下使用) */
+/* 裸機精準延時初始化 (附無 J-Link 自動防呆檢測) */
 void DWT_Delay_Init(void)
 {
-	DEM_CR |= DEM_CR_TRCENA;			// 開啟 Trace/DWT 模組
-	DWT_CYCCNT_REG = 0;					// 清空週期計數器
-	DWT_CTRL_REG |= DWT_CTRL_CYCCNTENA; // 啟動 CYCCNT 計數
+    DEM_CR |= DEM_CR_TRCENA;            // 開啟 Trace/DWT 模組
+    __NOP(); __NOP(); __NOP(); __NOP(); // 等待 Trace 模組時脈穩定
+
+    DWT_CYCCNT_REG = 0;                 // 清空週期計數器
+    DWT_CTRL_REG |= DWT_CTRL_CYCCNTENA; // 啟動 CYCCNT 計數
+    __NOP(); __NOP(); __NOP(); __NOP();
+
+    /* 自我檢測：確認 CYCCNT 真的有在跑，避免拔掉 J-Link 後卡死 */
+    uint32_t t1 = DWT_CYCCNT_REG;
+    __NOP(); __NOP(); __NOP(); __NOP();
+    uint32_t t2 = DWT_CYCCNT_REG;
+
+    g_dwt_ready = (t2 != t1) ? 1 : 0;
 }
 
 void Delay_us(uint32_t us)
 {
-	uint32_t start = DWT_CYCCNT_REG;
-	uint32_t ticks = us * (SystemCoreClock / 1000000U);
-	while ((uint32_t)(DWT_CYCCNT_REG - start) < ticks)
-		;
+    if (g_dwt_ready) {
+        uint32_t start = DWT_CYCCNT_REG;
+        uint32_t ticks = us * (SystemCoreClock / 1000000U);
+        while ((uint32_t)(DWT_CYCCNT_REG - start) < ticks);
+    } else {
+        /* 備援純軟體延時 (72MHz 下寧可略長於 1us，確保 SCCB 與重置時序安全) */
+        while (us--) {
+            volatile uint32_t cnt = 10;
+            while (cnt--) {
+                __NOP();
+            }
+        }
+    }
 }
 
 void Delay_ms(uint32_t ms)
 {
-	while (ms--)
-	{
-		Delay_us(1000);
-	}
+    while (ms--) {
+        Delay_us(1000);
+    }
 }
 /* Old Codes*/
 

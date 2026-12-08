@@ -150,16 +150,24 @@ Ref: ILI9341_DS_V1.09_20110315.pdf
   }
 #endif
   /* 在 main() 呼叫 OV7670_Init() 前補上電源穩定延時 */
-  Delay_ms(100);
-  // 5. OV7670 相機 Init
-  uint8_t cam_ret = OV7670_Init();
-  uint8_t pid     = OV7670_ReadReg(0x0A); // 正常應為 0x76
-  uint8_t ver     = OV7670_ReadReg(0x0B); // 正常 應為 0x73
+  /* 放在 main() 的 TFT Test 結束後、OV7670_Init() 之前 */
+  Delay_ms(200); // 確保冷開機 3.3V 與 OV7670 內部穩壓完全建立
 
-  if (cam_ret == 0) {
-      printf("OV7670 Init OK!\r\n");
-  } else {
-      printf("OV7670 Error! ret=%d, PID=0x%02X, VER=0x%02X\r\n", cam_ret, pid, ver);
+  uint8_t camErr = 1;
+  
+  for (uint8_t retry = 0; retry < 5; retry++) {
+      camErr = OV7670_Init();
+      if (camErr == 0) break;
+      Delay_ms(100);
+  }
+
+  /* 無 J-Link 時直接用螢幕純色定位失敗原因 */
+  if (camErr == 1) {
+      LCD_FillRect(0, 0, 319, 239, 0xFFE0); // 螢幕變純黃：冷開機讀不到 PID(0x76)/VER(0x73)
+      while (1);
+  } else if (camErr == 2) {
+      LCD_FillRect(0, 0, 319, 239, 0xF81F); // 螢幕變純洋紅：SCCB 寫入暫存器失敗
+      while (1);
   }
     
 
