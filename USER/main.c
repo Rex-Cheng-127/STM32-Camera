@@ -137,8 +137,12 @@ Ref: ILI9341_DS_V1.09_20110315.pdf
 #endif
   // 3. TFT LCD 顯示測試 (紅/綠/藍/黃色塊確認 8080 介面正常)
   ILI9341_Display_Test();
- 
-#if 0 // Disable because compile fail and wait for fix
+  Touch_PinDetect_Test();   /* Step 1: 自動掃描 D0/D1 的配對控制腳 */
+#if 0  
+  ILI9341_Touch_Test();     /* Step 2 & 3: 串口印原始值 + 螢幕畫點測試 */
+#endif
+
+  #if 0 // Disable because compile fail and wait for fix
   // 4. SD 卡與 FatFs 掛載
   if (SD_SPI1_Init() == 0 && f_mount(&fs, "0:", 1) == FR_OK)
   {

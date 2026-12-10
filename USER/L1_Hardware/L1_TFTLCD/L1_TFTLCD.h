@@ -23,6 +23,16 @@
 /****************************************************************************************************************
  * Exported types
  ****************************************************************************************************************/
+typedef struct
+{
+    int16_t raw_x_min;
+    int16_t raw_x_max;
+    int16_t raw_y_min;
+    int16_t raw_y_max;
+    uint8_t swap_xy;   /* 1: 交換 X/Y 軸 (0x36=0x28 橫屏常見) */
+    uint8_t invert_x;  /* 1: 左右反轉 */
+    uint8_t invert_y;  /* 1: 上下反轉 */
+} Touch_Calib_t;
 
 /****************************************************************************************************************
  * Exported constants
@@ -49,10 +59,18 @@
 #define LCD_RD_LOW() (GPIOA->BRR = GPIO_Pin_15)
 #define LCD_RD_HIGH() (GPIOA->BSRR = GPIO_Pin_15)
 
+/* 預設常見紅板配對：D0(PB0) 配 CS(PC8)、D1(PB1) 配 RS(PC9)
+ * 若 Step 1 偵測結果為 RS/WR 或對調，改成對應的 GPIO_Pin_8 / GPIO_Pin_9 / GPIO_Pin_10 即可 */
+#define TP_D0_CTRL_PIN      GPIO_Pin_9   /* 與 LCD_D0 (PB0) 成對的控制腳 (GPIOC) */
+#define TP_D1_CTRL_PIN      GPIO_Pin_8   /* 與 LCD_D1 (PB1) 成對的控制腳 (GPIOC) */
+
+#define TOUCH_LCD_WIDTH     320
+#define TOUCH_LCD_HEIGHT    240
 
 /****************************************************************************************************************
  * Exported Variables
  ****************************************************************************************************************/
+extern Touch_Calib_t g_touch_calib;
 
 /****************************************************************************************************************
  * Exported functions
@@ -66,6 +84,11 @@ void LCD_FillRect(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint16_t c
 void ILI9341_8Bit_Init(void);
 void ILI9341_Display_Test(void);
 static void LCD_SafeDelayMs(uint32_t ms);
+void    Touch_ADC1_Init(void);
+void    Touch_PinDetect_Test(void);
+uint8_t Touch_ReadRaw(uint16_t *rawA, uint16_t *rawB, uint16_t *zAdc);
+uint8_t Touch_GetXY(uint16_t *lcdX, uint16_t *lcdY);
+void    ILI9341_Touch_Test(void);
 
 #if 1 //for debug
 

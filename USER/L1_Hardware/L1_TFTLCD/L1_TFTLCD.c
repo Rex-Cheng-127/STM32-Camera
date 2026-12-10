@@ -28,6 +28,29 @@
  * Private variables
  ****************************************************************************************************************/
 
+Touch_Calib_t g_touch_calib = {
+    .raw_x_min = 450,
+    .raw_x_max = 3650,
+    .raw_y_min = 450,
+    .raw_y_max = 3650,
+    .swap_xy   = 1,
+    .invert_x  = 0,
+    .invert_y  = 1
+};
+
+#if 1 // For Debugging
+
+/* 新增全域除錯變數：直接加入 Keil Watch 1 監看，完全不需 UART */
+volatile uint8_t  g_tp_detect_d0[3] = {1, 1, 1}; /* [0]=PC8(CS), [1]=PC9(RS), [2]=PC10(WR) */
+volatile uint8_t  g_tp_detect_d1[3] = {1, 1, 1};
+volatile uint16_t g_tp_z    = 0;
+volatile uint16_t g_tp_rawA = 0;
+volatile uint16_t g_tp_rawB = 0;
+volatile uint16_t g_tp_x    = 0;
+volatile uint16_t g_tp_y    = 0;
+
+#endif
+
 /****************************************************************************************************************
  * Private function prototypes
  ****************************************************************************************************************/
@@ -210,6 +233,9 @@ void ILI9341_8Bit_Init(void)
 
     LCD_WriteCmd(0x29); // Display ON
     LCD_SafeDelayMs(20);
+
+    /* 新增：初始化 D0(PB0/ADC8) 與 D1(PB1/ADC9) 共用觸控所需之 ADC1 */
+    Touch_ADC1_Init();
 }
 
 // TFT LCD 顯示測試：紅、綠、藍全螢幕切換 + 中央色塊驗證
@@ -238,6 +264,262 @@ static void LCD_SafeDelayMs(uint32_t ms)
     }
 }
 
+/* 簡易微秒延時，讓觸控電阻膜電壓穩定 (72MHz 下約 1us/次) */
+static void Touch_DelayUs(uint16_t us)
+{
+    while (us--)
+    {
+        for (volatile uint8_t i = 0; i < 10; i++)
+            ;
+    }
+}
+
+static void Touch_SetPinMode(GPIO_TypeDef *port, uint16_t pin, GPIOMode_TypeDef mode)
+{
+    GPIO_InitTypeDef g;
+    g.GPIO_Pin   = pin;
+    g.GPIO_Speed = GPIO_Speed_50MHz;
+    g.GPIO_Mode  = mode;
+    GPIO_Init(port, &g);
+}
+
+/* 關鍵保護：每次觸控操作結束立刻把腳位切回 8080 輸出模式與閒置高電位 */
+static void LCD_RestorePins_AfterTouch(void)
+{
+    Touch_SetPinMode(GPIOB, GPIO_Pin_0 | GPIO_Pin_1, GPIO_Mode_Out_PP);
+    Touch_SetPinMode(GPIOC, GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10, GPIO_Mode_Out_PP);
+    LCD_CS_HIGH();
+    LCD_RS_HIGH();
+    LCD_WR_HIGH();
+    LCD_RD_HIGH();
+}
+
+/* 單次採樣 5 筆並去頭尾取中間 3 筆平均，抑制電阻屏雜訊 */
+static uint16_t Touch_ADC_ReadAvg(uint8_t adcChannel)
+{
+    uint16_t s[5];
+    uint16_t tmp;
+
+    ADC_RegularChannelConfig(ADC1, adcChannel, 1, ADC_SampleTime_239Cycles5);
+    for (uint8_t i = 0; i < 5; i++)
+    {
+        ADC_SoftwareStartConvCmd(ADC1, ENABLE);
+        while (ADC_GetFlagStatus(ADC1, ADC_FLAG_EOC) == RESET)
+            ;
+        s[i] = ADC_GetConversionValue(ADC1);
+    }
+
+    for (uint8_t i = 0; i < 4; i++)
+    {
+        for (uint8_t j = 0; j < 4 - i; j++)
+        {
+            if (s[j] > s[j + 1])
+            {
+                tmp = s[j];
+                s[j] = s[j + 1];
+                s[j + 1] = tmp;
+            }
+        }
+    }
+    return (uint16_t)((s[1] + s[2] + s[3]) / 3);
+}
+
+/* 初始化 ADC1 (PCLK2=72MHz / 6 = 12MHz，低於 14MHz 上限) */
+void Touch_ADC1_Init(void)
+{
+    ADC_InitTypeDef ADC_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_ADC1, ENABLE);
+    RCC_ADCCLKConfig(RCC_PCLK2_Div6);
+
+    ADC_DeInit(ADC1);
+    ADC_InitStructure.ADC_Mode               = ADC_Mode_Independent;
+    ADC_InitStructure.ADC_ScanConvMode       = DISABLE;
+    ADC_InitStructure.ADC_ContinuousConvMode = DISABLE;
+    ADC_InitStructure.ADC_ExternalTrigConv   = ADC_ExternalTrigConv_None;
+    ADC_InitStructure.ADC_DataAlign          = ADC_DataAlign_Right;
+    ADC_InitStructure.ADC_NbrOfChannel       = 1;
+    ADC_Init(ADC1, &ADC_InitStructure);
+
+    ADC_Cmd(ADC1, ENABLE);
+
+    /* 硬體自我校準 */
+    ADC_ResetCalibration(ADC1);
+    while (ADC_GetResetCalibrationStatus(ADC1))
+        ;
+    ADC_StartCalibration(ADC1);
+    while (ADC_GetCalibrationStatus(ADC1))
+        ;
+}
+
+
+/* 讀取電阻觸控原始 ADC 值 (回傳 1=有效按壓, 0=未按下) */
+uint8_t Touch_ReadRaw(uint16_t *rawA, uint16_t *rawB, uint16_t *zAdc)
+{
+    uint16_t z1, z2, va, vb;
+
+    /* 預先將三支控制腳與 RD 皆拉高，確保非觸控腳維持 HIGH 保護 ILI9341 */
+    GPIOC->BSRR = GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10;
+    LCD_RD_HIGH();
+
+    /* Step A: 按壓偵測 — Plate A(D0 層) 接地，Plate B(D1 層) 上拉後讀 PB1(ADC9) */
+    Touch_SetPinMode(GPIOC, TP_D0_CTRL_PIN, GPIO_Mode_Out_PP);
+    GPIOC->BRR = TP_D0_CTRL_PIN;
+    Touch_SetPinMode(GPIOB, GPIO_Pin_0, GPIO_Mode_IN_FLOATING);
+    Touch_SetPinMode(GPIOC, TP_D1_CTRL_PIN, GPIO_Mode_IPU);
+    Touch_SetPinMode(GPIOB, GPIO_Pin_1, GPIO_Mode_AIN);
+    Touch_DelayUs(30);
+    z1 = Touch_ADC_ReadAvg(ADC_Channel_9);
+
+    if (zAdc) *zAdc = z1;
+    if (z1 > 2800)
+    {
+        LCD_RestorePins_AfterTouch();
+        return 0; /* 未按下 */
+    }
+
+    /* Step B: 測 Plate A 座標 — PB0=3.3V, TP_D0_CTRL=GND, 浮空 TP_D1_CTRL, 讀 PB1(ADC9) */
+    Touch_SetPinMode(GPIOB, GPIO_Pin_0, GPIO_Mode_Out_PP);
+    GPIOB->BSRR = GPIO_Pin_0;
+    Touch_SetPinMode(GPIOC, TP_D0_CTRL_PIN, GPIO_Mode_Out_PP);
+    GPIOC->BRR  = TP_D0_CTRL_PIN;
+    Touch_SetPinMode(GPIOC, TP_D1_CTRL_PIN, GPIO_Mode_IN_FLOATING);
+    Touch_SetPinMode(GPIOB, GPIO_Pin_1, GPIO_Mode_AIN);
+    Touch_DelayUs(40);
+    va = Touch_ADC_ReadAvg(ADC_Channel_9);
+
+    /* Step C: 測 Plate B 座標 — PB1=3.3V, TP_D1_CTRL=GND, 浮空 TP_D0_CTRL, 讀 PB0(ADC8) */
+    Touch_SetPinMode(GPIOB, GPIO_Pin_1, GPIO_Mode_Out_PP);
+    GPIOB->BSRR = GPIO_Pin_1;
+    Touch_SetPinMode(GPIOC, TP_D1_CTRL_PIN, GPIO_Mode_Out_PP);
+    GPIOC->BRR  = TP_D1_CTRL_PIN;
+    Touch_SetPinMode(GPIOC, TP_D0_CTRL_PIN, GPIO_Mode_IN_FLOATING);
+    Touch_SetPinMode(GPIOB, GPIO_Pin_0, GPIO_Mode_AIN);
+    Touch_DelayUs(40);
+    vb = Touch_ADC_ReadAvg(ADC_Channel_8);
+
+    /* Step D: 二次確認手指仍壓在螢幕上，過濾鬆手瞬間的飛點 */
+    Touch_SetPinMode(GPIOC, TP_D0_CTRL_PIN, GPIO_Mode_Out_PP);
+    GPIOC->BRR = TP_D0_CTRL_PIN;
+    Touch_SetPinMode(GPIOB, GPIO_Pin_0, GPIO_Mode_IN_FLOATING);
+    Touch_SetPinMode(GPIOC, TP_D1_CTRL_PIN, GPIO_Mode_IPU);
+    Touch_SetPinMode(GPIOB, GPIO_Pin_1, GPIO_Mode_AIN);
+    Touch_DelayUs(20);
+    z2 = Touch_ADC_ReadAvg(ADC_Channel_9);
+
+    /* Step E: 立刻還原 LCD 8080 匯流排腳位 */
+    LCD_RestorePins_AfterTouch();
+
+    if (z2 > 2800)
+        return 0;
+
+    if (rawA) *rawA = va;
+    if (rawB) *rawB = vb;
+    return 1;
+}
+
+/* 將原始 ADC 值映射為橫屏 320x240 像素座標 */
+uint8_t Touch_GetXY(uint16_t *lcdX, uint16_t *lcdY)
+{
+    uint16_t rx, ry;
+    int32_t  x, y;
+    int32_t  dx = g_touch_calib.raw_x_max - g_touch_calib.raw_x_min;
+    int32_t  dy = g_touch_calib.raw_y_max - g_touch_calib.raw_y_min;
+
+    if (dx == 0 || dy == 0)
+        return 0;
+    if (!Touch_ReadRaw(&rx, &ry, 0))
+        return 0;
+
+    if (g_touch_calib.swap_xy)
+    {
+        uint16_t tmp = rx;
+        rx = ry;
+        ry = tmp;
+    }
+
+    x = ((int32_t)rx - g_touch_calib.raw_x_min) * TOUCH_LCD_WIDTH  / dx;
+    y = ((int32_t)ry - g_touch_calib.raw_y_min) * TOUCH_LCD_HEIGHT / dy;
+
+    if (g_touch_calib.invert_x) x = (TOUCH_LCD_WIDTH  - 1) - x;
+    if (g_touch_calib.invert_y) y = (TOUCH_LCD_HEIGHT - 1) - y;
+
+    if (x < 0) x = 0;
+    if (x >= TOUCH_LCD_WIDTH)  x = TOUCH_LCD_WIDTH  - 1;
+    if (y < 0) y = 0;
+    if (y >= TOUCH_LCD_HEIGHT) y = TOUCH_LCD_HEIGHT - 1;
+
+    *lcdX = (uint16_t)x;
+    *lcdY = (uint16_t)y;
+    return 1;
+}
+/* [免 UART 版] 自動偵測 D0 / D1 與 PC8 / PC9 / PC10 的實體配對 */
+void Touch_PinDetect_Test(void)
+{
+    const uint16_t ctrl_pins[3] = { GPIO_Pin_8, GPIO_Pin_9, GPIO_Pin_10 };
+
+    LCD_RD_HIGH();
+
+    for (uint8_t i = 0; i < 3; i++)
+    {
+        Touch_SetPinMode(GPIOC, GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10, GPIO_Mode_Out_PP);
+        GPIOC->BSRR = GPIO_Pin_8 | GPIO_Pin_9 | GPIO_Pin_10;
+
+        Touch_SetPinMode(GPIOB, GPIO_Pin_0 | GPIO_Pin_1, GPIO_Mode_IPU);
+
+        GPIOC->BRR = ctrl_pins[i];
+        Touch_DelayUs(50);
+
+        g_tp_detect_d0[i] = (GPIOB->IDR & GPIO_Pin_0) ? 1 : 0;
+        g_tp_detect_d1[i] = (GPIOB->IDR & GPIO_Pin_1) ? 1 : 0;
+    }
+
+    LCD_RestorePins_AfterTouch();
+}
+
+/* [免 UART 版] 觸控測試：即時更新全域變數供 Watch 1 觀察，移除 printf 避免停住 */
+void ILI9341_Touch_Test(void)
+{
+    uint16_t rawA = 0, rawB = 0, z = 0;
+    uint16_t x = 0, y = 0;
+
+    LCD_FillRect(0, 0, 319, 239, 0x0000);         /* 黑底 */
+    LCD_FillRect(240, 180, 319, 239, 0x07E0);     /* 右下角綠色清屏按鈕 */
+
+    while (1)
+    {
+        uint8_t pressed = Touch_ReadRaw(&rawA, &rawB, &z);
+        g_tp_z = z; /* 沒按下時也會更新，方便在 Watch 1 確認基準值是否 > 3500 */
+
+        if (pressed)
+        {
+            g_tp_rawA = rawA;
+            g_tp_rawB = rawB;
+
+            if (Touch_GetXY(&x, &y))
+            {
+                g_tp_x = x;
+                g_tp_y = y;
+
+                if (x >= 240 && y >= 180)
+                {
+                    LCD_FillRect(0, 0, 319, 239, 0x0000);
+                    LCD_FillRect(240, 180, 319, 239, 0x07E0);
+                    LCD_SafeDelayMs(200);
+                }
+                else
+                {
+                    uint16_t x0 = (x >= 2) ? (x - 2) : 0;
+                    uint16_t y0 = (y >= 2) ? (y - 2) : 0;
+                    uint16_t x1 = (x <= 317) ? (x + 2) : 319;
+                    uint16_t y1 = (y <= 237) ? (y + 2) : 239;
+                    LCD_FillRect(x0, y0, x1, y1, 0xFFE0);
+                }
+            }
+        }
+        LCD_SafeDelayMs(15);
+    }
+}
 
 
 #if 1 // for debug test
